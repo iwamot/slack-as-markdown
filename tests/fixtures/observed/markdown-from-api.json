@@ -1,0 +1,333 @@
+{
+  "user": "U0654321",
+  "type": "message",
+  "ts": "1795869996.297349",
+  "bot_id": "B0654321",
+  "app_id": "A0654321",
+  "text": "Heading 1 Heading 2 Heading 3 *bold* and _italic_ and ~strike~ and `code` and <https://example.com|link>\n\n• bullet 1\n    a. ordered under bullet\n    b. second under bullet\n• bullet 2\n1. number 1\n    ◦ nested bullet\n1. number 2\n&gt; a quoted line\n```def hello():\n    return \"world\"```\n :tada: :thumbsup::skin-tone-2: <@U0123456> <#C0123456> <!here>",
+  "team": "T0123456",
+  "bot_profile": {
+    "id": "B0654321",
+    "deleted": false,
+    "name": "Welt",
+    "updated": 1783262008,
+    "app_id": "A0654321",
+    "user_id": "U0654321",
+    "icons": {
+      "image_36": "https://avatars.slack-edge.com/2026-07-05/11518674591826_d7d3f5ea8f13b84f3db9_36.png",
+      "image_48": "https://avatars.slack-edge.com/2026-07-05/11518674591826_d7d3f5ea8f13b84f3db9_48.png",
+      "image_72": "https://avatars.slack-edge.com/2026-07-05/11518674591826_d7d3f5ea8f13b84f3db9_72.png"
+    },
+    "team_id": "T0123456"
+  },
+  "blocks": [
+    {
+      "type": "header",
+      "block_id": "2HuNKn",
+      "text": {
+        "type": "plain_text",
+        "text": "Heading 1",
+        "emoji": true
+      },
+      "level": 1
+    },
+    {
+      "type": "header",
+      "block_id": "1Fg6CE",
+      "text": {
+        "type": "plain_text",
+        "text": "Heading 2",
+        "emoji": true
+      },
+      "level": 2
+    },
+    {
+      "type": "header",
+      "block_id": "DhqzlN",
+      "text": {
+        "type": "plain_text",
+        "text": "Heading 3",
+        "emoji": true
+      },
+      "level": 3
+    },
+    {
+      "type": "rich_text",
+      "block_id": "V4u2Jt",
+      "elements": [
+        {
+          "type": "rich_text_section",
+          "elements": [
+            {
+              "type": "text",
+              "text": "bold",
+              "style": {
+                "bold": true
+              }
+            },
+            {
+              "type": "text",
+              "text": " and "
+            },
+            {
+              "type": "text",
+              "text": "italic",
+              "style": {
+                "italic": true
+              }
+            },
+            {
+              "type": "text",
+              "text": " and "
+            },
+            {
+              "type": "text",
+              "text": "strike",
+              "style": {
+                "strike": true
+              }
+            },
+            {
+              "type": "text",
+              "text": " and "
+            },
+            {
+              "type": "text",
+              "text": "code",
+              "style": {
+                "code": true
+              }
+            },
+            {
+              "type": "text",
+              "text": " and "
+            },
+            {
+              "type": "link",
+              "url": "https://example.com",
+              "text": "link"
+            },
+            {
+              "type": "text",
+              "text": "\n\n"
+            }
+          ]
+        },
+        {
+          "type": "rich_text_list",
+          "elements": [
+            {
+              "type": "rich_text_section",
+              "elements": [
+                {
+                  "type": "text",
+                  "text": "bullet 1"
+                }
+              ]
+            }
+          ],
+          "style": "bullet",
+          "indent": 0
+        },
+        {
+          "type": "rich_text_list",
+          "elements": [
+            {
+              "type": "rich_text_section",
+              "elements": [
+                {
+                  "type": "text",
+                  "text": "ordered under bullet"
+                }
+              ]
+            },
+            {
+              "type": "rich_text_section",
+              "elements": [
+                {
+                  "type": "text",
+                  "text": "second under bullet"
+                }
+              ]
+            }
+          ],
+          "style": "ordered",
+          "indent": 1
+        },
+        {
+          "type": "rich_text_list",
+          "elements": [
+            {
+              "type": "rich_text_section",
+              "elements": [
+                {
+                  "type": "text",
+                  "text": "bullet 2"
+                }
+              ]
+            }
+          ],
+          "style": "bullet",
+          "indent": 0
+        },
+        {
+          "type": "rich_text_section",
+          "elements": [
+            {
+              "type": "text",
+              "text": "\n"
+            }
+          ]
+        },
+        {
+          "type": "rich_text_list",
+          "elements": [
+            {
+              "type": "rich_text_section",
+              "elements": [
+                {
+                  "type": "text",
+                  "text": "number 1"
+                }
+              ]
+            }
+          ],
+          "style": "ordered",
+          "indent": 0
+        },
+        {
+          "type": "rich_text_list",
+          "elements": [
+            {
+              "type": "rich_text_section",
+              "elements": [
+                {
+                  "type": "text",
+                  "text": "nested bullet"
+                }
+              ]
+            }
+          ],
+          "style": "bullet",
+          "indent": 1
+        },
+        {
+          "type": "rich_text_list",
+          "elements": [
+            {
+              "type": "rich_text_section",
+              "elements": [
+                {
+                  "type": "text",
+                  "text": "number 2"
+                }
+              ]
+            }
+          ],
+          "style": "ordered",
+          "indent": 0
+        },
+        {
+          "type": "rich_text_section",
+          "elements": [
+            {
+              "type": "text",
+              "text": "\n"
+            }
+          ]
+        },
+        {
+          "type": "rich_text_quote",
+          "elements": [
+            {
+              "type": "text",
+              "text": "a quoted line"
+            }
+          ]
+        },
+        {
+          "type": "rich_text_section",
+          "elements": [
+            {
+              "type": "text",
+              "text": "\n"
+            }
+          ]
+        },
+        {
+          "type": "rich_text_preformatted",
+          "elements": [
+            {
+              "type": "text",
+              "text": "def hello():\n    return \"world\""
+            }
+          ],
+          "language": "python"
+        },
+        {
+          "type": "rich_text_section",
+          "elements": [
+            {
+              "type": "text",
+              "text": "\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "divider",
+      "block_id": "M/7TRc"
+    },
+    {
+      "type": "rich_text",
+      "block_id": "iIDb2q",
+      "elements": [
+        {
+          "type": "rich_text_section",
+          "elements": [
+            {
+              "type": "emoji",
+              "name": "tada",
+              "unicode": "1f389"
+            },
+            {
+              "type": "text",
+              "text": " "
+            },
+            {
+              "type": "emoji",
+              "name": "thumbsup",
+              "unicode": "1f44d-1f3fb",
+              "skin_tone": 2
+            },
+            {
+              "type": "text",
+              "text": " "
+            },
+            {
+              "type": "user",
+              "user_id": "U0123456"
+            },
+            {
+              "type": "text",
+              "text": " "
+            },
+            {
+              "type": "channel",
+              "channel_id": "C0123456"
+            },
+            {
+              "type": "text",
+              "text": " "
+            },
+            {
+              "type": "broadcast",
+              "range": "here"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

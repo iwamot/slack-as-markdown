@@ -1,47 +1,107 @@
-# repo-template
+# slack-as-markdown
 
-Starter template for repositories in iwamot's ecosystem.
+[![pypi](https://img.shields.io/pypi/v/slack-as-markdown.svg)](https://pypi.org/project/slack-as-markdown/)
+[![python](https://img.shields.io/pypi/pyversions/slack-as-markdown.svg)](https://pypi.org/project/slack-as-markdown/)
 
-## Files
+Read a Slack message as Markdown: its rich text and other blocks, the attachments hung off it, or its mrkdwn `text` when it has nothing else. The output is meant for a reader such as an LLM, so it keeps what the message shows and leaves out how Slack stores it.
 
-| Path | Purpose |
-|------|---------|
-| `.github/Oidefile` | Manifest of files this template distributes. `oide.yml` pulls every listed path into derived repos. |
-| `.github/release.yml` | Categories for GitHub's auto-generated release notes, keyed on the labels `auto-label.yml` sets. |
-| `.github/renovate.json` | Extends the `iwamot/renovate-config` preset. |
-| `.github/workflows/auto-label.yml` | Labels PRs from their Conventional Commit title. |
-| `.github/workflows/dco.yml` | Checks that every PR commit carries a DCO sign-off. |
-| `.github/workflows/dependabot-auto-merge.yml` | Auto-merges Dependabot PRs. |
-| `.github/workflows/dependency-review.yml` | Vulnerability and license review on PRs. |
-| `.github/workflows/oide.yml` | Pulls the files listed in `.github/Oidefile` from this template. See [Staying in sync](#staying-in-sync). |
-| `.github/workflows/release.yml` | Creates a GitHub Release when a `v*.*.*` tag is pushed, or from a manual run given the tag to create. |
-| `.github/workflows/renovate.yml` | Self-hosted Renovate runner (twice a day + on push to main). |
-| `.github/workflows/validate.yml` | Runs `validate.sh` via `iwamot/workflows` on push, on PR, and daily, so a new advisory fails the audit even when nothing changes. |
-| `CONTRIBUTING.md` | Contribution guide: local setup, DCO, and Conventional Commits. |
-| `LICENSE` | Project license. |
-| `SECURITY.md` | Minimal security policy. Directs vulnerability reports to GitHub Security Advisories. |
-| `mise.toml` | Pins mise minimum version and includes shared tasks from `iwamot/mise-tasks`. |
-| `validate.sh` | Lint entry point invoked by `iwamot/actions/mise-validate`. Add repo-specific lint at the marked location. |
+```python
+from slack_as_markdown import message_as_markdown
 
-## Staying in sync
+message = {
+    "type": "message",
+    "text": "Release notes\n*Fixed* the login loop :tada:",
+    "blocks": [
+        {
+            "type": "rich_text",
+            "elements": [
+                {
+                    "type": "rich_text_header",
+                    "level": 2,
+                    "elements": [{"type": "text", "text": "Release notes"}],
+                },
+                {
+                    "type": "rich_text_list",
+                    "style": "bullet",
+                    "indent": 0,
+                    "elements": [
+                        {
+                            "type": "rich_text_section",
+                            "elements": [
+                                {"type": "text", "text": "Fixed", "style": {"bold": True}},
+                                {"type": "text", "text": " the login loop "},
+                                {"type": "emoji", "name": "tada", "unicode": "1f389"},
+                            ],
+                        }
+                    ],
+                },
+            ],
+        }
+    ],
+}
 
-This template owns the shared governance files — the paths listed in `.github/Oidefile`. Derived repositories track it through two automated flows:
+print(message_as_markdown(message))
+```
 
-- **Governance files** — `.github/workflows/oide.yml` runs [`iwamot/oide`](https://github.com/iwamot/oide), which pulls every path listed in `.github/Oidefile` from this template and opens a PR. Its `SOURCES` input pins this template by tag, and Renovate tracks that pin, so tagging a new template release bumps it, which triggers the pull. `.github/Oidefile` lists itself, so adding a path to the template's manifest propagates to every derived repo in one pull.
-- **Version pins** — Renovate keeps the action SHAs in `.github/workflows/*.yml` and the task ref in `mise.toml` current.
+```
+## Release notes
+- **Fixed** the login loop 🎉
+```
 
-## Post-creation setup
+## Why
 
-After clicking **Use this template**:
+A message's `text` is a summary Slack writes beside its blocks, and it loses things the blocks keep: a heading becomes a plain line, a code fence loses its language, and characters a person pasted read the same as formatting they typed. Slack's composer also turns what people type and paste into rich text blocks, so reading the blocks is reading what the message shows.
 
-1. **Replace this README.md** with the new repository's own description.
-2. **Install the Renovate App** (or your self-hosted equivalent) for the new repo.
-3. **Create a GitHub Environment named `production`** and add environment-scoped secrets:
-   - `RENOVATE_APP_CLIENT_ID` and `RENOVATE_APP_PRIVATE_KEY`, for `renovate.yml` (another environment can be named with its `environment` input)
-   - `OIDE_APP_CLIENT_ID` and `OIDE_APP_PRIVATE_KEY`, for `oide.yml` (always `production`)
-4. **Add a release workflow** if the repo ships artifacts. These also take an `environment` input — create additional environments as needed:
-   - `iwamot/workflows/.github/workflows/release-ghcr.yml` for GHCR
-   - `iwamot/workflows/.github/workflows/release-homebrew-tap.yml` for Homebrew tap
-5. **Add language-specific files** as needed: `Dockerfile`, `package.json`, `pyproject.toml`, `.gitignore`, etc.
-6. **Extend `validate.sh`** with repo-specific lint (e.g. `mise run docker-lint Dockerfile`, language linters).
-7. **Review `mise.toml`'s `min_version`**: the template provides a default, but the minimum mise version is each repository's own decision. Bump it if your tasks require a newer feature, or drop it if no constraint is needed. This is *not* auto-bumped by Renovate.
+## Install
+
+```sh
+pip install slack-as-markdown
+```
+
+The package uses the standard library only.
+
+## Usage
+
+Pass a message as `conversations.history` or `conversations.replies` returns it:
+
+```python
+from slack_as_markdown import message_as_markdown
+
+markdown = message_as_markdown(message)
+```
+
+`message_as_markdown` reads the blocks first, and the `text` as mrkdwn where the blocks carry nothing. The attachments come after, where Slack draws them.
+
+The parts are available on their own too:
+
+| Function | Reads |
+|---|---|
+| `message_as_markdown(message)` | A whole message |
+| `blocks_as_markdown(blocks)` | A message's `blocks` |
+| `attachments_as_markdown(attachments)` | A message's `attachments` |
+| `mrkdwn_as_markdown(text)` | A string in Slack's mrkdwn |
+
+Every function takes the value as Slack returns it and returns a string, empty when there is nothing to read.
+
+## What is read
+
+- **Rich text**: paragraphs, headings at their level, bullet and numbered lists with their nesting and numbering, quotes, code blocks with their language, and rules. Bold, italic, strike and code are written as Markdown; underline, which Markdown has no syntax for, is left as text.
+- **Rich text elements of a kind not listed here**: read through the `fallback` Slack attaches to them, or as the words they hold. The same goes for an inline element, such as a color, which is written as its value.
+- **Other blocks**: `header`, `section`, `context`, `markdown`, `table`, `image`, `video`, `divider`, `plan`, `actions` and `input`, and the blocks inside `container`, `card` and `carousel`. Buttons, menus and input fields are named in brackets, such as `[buttons: Approve | Deny]`. A block of a kind not listed here is read for the text it holds.
+- **Attachments**: an app's attachment, read as its pretext, author, title, text, fields, image, footer and buttons. A message shared into another is read from the original's blocks, under its author, with a link back to it.
+- **Mentions**: written in Slack's own form, such as `<@U0123456>`, `<#C0123456>` and `<!here>`, in `text` with the name after the `|` left as written. Slack sends IDs only, and an agent replying can write the same form back.
+- **Emoji**: an emoji in rich text is written as the character, skin tone included; an emoji a workspace added comes with no character and keeps its name, such as `:partyparrot:`. A shortcode in mrkdwn `text`, such as `:rocket:`, is left as written.
+
+## Out of scope
+
+- **Files**: a message's `files` are not read. Their names and contents are for the caller to fetch and place.
+- **Names**: user and channel names are not looked up. Doing so needs API calls, and every function here is a pure function of its input.
+- **Exact rendering**: the output is Markdown a reader understands, not a guarantee that a Markdown renderer draws it the way Slack does. Characters a person typed as text, such as `2*3*4`, are not escaped.
+
+## How the shapes are known
+
+Slack documents the structure of blocks. The tests are also checked against messages posted to Slack and read back, kept with their IDs replaced under [`tests/fixtures/observed`](tests/fixtures/observed).
+
+## License
+
+MIT
