@@ -1,0 +1,52 @@
+{
+  "user": "U0123456",
+  "type": "message",
+  "ts": "1795866146.753339",
+  "text": "<https://github.com/iwamot/sub1|github.com/iwamot/sub1>",
+  "team": "T0123456",
+  "attachments": [
+    {
+      "color": "24292f",
+      "bot_id": "B0123456",
+      "bot_team_id": "T0123456",
+      "app_unfurl_url": "https://github.com/iwamot/sub1",
+      "is_app_unfurl": true,
+      "app_id": "A0123456",
+      "id": 1,
+      "fallback": "iwamot/sub1",
+      "text": "Replace a literal text block in a file, exactly once.",
+      "title": "iwamot/sub1",
+      "fields": [
+        {
+          "value": "Go",
+          "title": "Language",
+          "short": true
+        },
+        {
+          "value": "16 days ago",
+          "title": "Last updated",
+          "short": true
+        }
+      ]
+    }
+  ],
+  "blocks": [
+    {
+      "type": "rich_text",
+      "block_id": "EZzhX",
+      "elements": [
+        {
+          "type": "rich_text_section",
+          "elements": [
+            {
+              "type": "link",
+              "url": "https://github.com/iwamot/sub1",
+              "text": "github.com/iwamot/sub1",
+              "truncated": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,175 @@
+{
+  "user": "U0123456",
+  "type": "message",
+  "ts": "1795869275.363559",
+  "text": "underline\nHeading 1\nHeading 2\nHeading 3\n1. numbered list\n• bulleted list\n&gt; quote\nrule\n",
+  "team": "T0123456",
+  "blocks": [
+    {
+      "type": "rich_text",
+      "block_id": "cU6xy",
+      "elements": [
+        {
+          "type": "rich_text_section",
+          "elements": [
+            {
+              "type": "text",
+              "text": "underline",
+              "style": {
+                "underline": true
+              }
+            },
+            {
+              "type": "text",
+              "text": "\n"
+            }
+          ]
+        },
+        {
+          "type": "rich_text_header",
+          "elements": [
+            {
+              "type": "text",
+              "text": "Heading 1"
+            }
+          ],
+          "level": 1,
+          "fallback": {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": "Heading 1",
+                "style": {
+                  "bold": true
+                }
+              }
+            ]
+          }
+        },
+        {
+          "type": "rich_text_header",
+          "elements": [
+            {
+              "type": "text",
+              "text": "Heading 2"
+            }
+          ],
+          "level": 2,
+          "fallback": {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": "Heading 2",
+                "style": {
+                  "bold": true
+                }
+              }
+            ]
+          }
+        },
+        {
+          "type": "rich_text_header",
+          "elements": [
+            {
+              "type": "text",
+              "text": "Heading 3"
+            }
+          ],
+          "level": 3,
+          "fallback": {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": "Heading 3",
+                "style": {
+                  "bold": true
+                }
+              }
+            ]
+          }
+        },
+        {
+          "type": "rich_text_list",
+          "elements": [
+            {
+              "type": "rich_text_section",
+              "elements": [
+                {
+                  "type": "text",
+                  "text": "numbered list"
+                }
+              ]
+            }
+          ],
+          "style": "ordered",
+          "indent": 0,
+          "border": 0
+        },
+        {
+          "type": "rich_text_section",
+          "elements": [
+            {
+              "type": "text",
+              "text": "\n"
+            }
+          ]
+        },
+        {
+          "type": "rich_text_list",
+          "elements": [
+            {
+              "type": "rich_text_section",
+              "elements": [
+                {
+                  "type": "text",
+                  "text": "bulleted list"
+                }
+              ]
+            }
+          ],
+          "style": "bullet",
+          "indent": 0,
+          "border": 0
+        },
+        {
+          "type": "rich_text_section",
+          "elements": [
+            {
+              "type": "text",
+              "text": "\n"
+            }
+          ]
+        },
+        {
+          "type": "rich_text_quote",
+          "elements": [
+            {
+              "type": "text",
+              "text": "quote"
+            }
+          ]
+        },
+        {
+          "type": "rich_text_section",
+          "elements": [
+            {
+              "type": "text",
+              "text": "\nrule\n"
+            }
+          ]
+        },
+        {
+          "type": "rich_text_divider",
+          "fallback": null
+        },
+        {
+          "type": "rich_text_section",
+          "elements": []
+        }
+      ]
+    }
+  ]
+}

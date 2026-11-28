@@ -1,0 +1,49 @@
+{
+  "user": "U0123456",
+  "type": "message",
+  "ts": "1795869317.545849",
+  "text": "~_Heading 1_~\n",
+  "team": "T0123456",
+  "blocks": [
+    {
+      "type": "rich_text",
+      "block_id": "5sif4",
+      "elements": [
+        {
+          "type": "rich_text_header",
+          "elements": [
+            {
+              "type": "text",
+              "text": "Heading 1",
+              "style": {
+                "italic": true,
+                "strike": true,
+                "underline": true
+              }
+            }
+          ],
+          "level": 1,
+          "fallback": {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "style": {
+                  "italic": true,
+                  "strike": true,
+                  "underline": true,
+                  "bold": true
+                },
+                "text": "Heading 1"
+              }
+            ]
+          }
+        },
+        {
+          "type": "rich_text_section",
+          "elements": []
+        }
+      ]
+    }
+  ]
+}

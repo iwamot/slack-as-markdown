@@ -1,0 +1,57 @@
+{
+  "user": "U0654321",
+  "type": "message",
+  "ts": "1795869997.860389",
+  "bot_id": "B0654321",
+  "app_id": "A0654321",
+  "text": "<https://www.python.org/>",
+  "team": "T0123456",
+  "bot_profile": {
+    "id": "B0654321",
+    "deleted": false,
+    "name": "Welt",
+    "updated": 1783262008,
+    "app_id": "A0654321",
+    "user_id": "U0654321",
+    "icons": {
+      "image_36": "https://avatars.slack-edge.com/2026-07-05/11518674591826_d7d3f5ea8f13b84f3db9_36.png",
+      "image_48": "https://avatars.slack-edge.com/2026-07-05/11518674591826_d7d3f5ea8f13b84f3db9_48.png",
+      "image_72": "https://avatars.slack-edge.com/2026-07-05/11518674591826_d7d3f5ea8f13b84f3db9_72.png"
+    },
+    "team_id": "T0123456"
+  },
+  "attachments": [
+    {
+      "from_url": "https://www.python.org/",
+      "thumb_url": "https://www.python.org/static/opengraph-icon-200x200.png",
+      "thumb_width": 200,
+      "thumb_height": 200,
+      "service_icon": "https://www.python.org/static/apple-touch-icon-precomposed.png",
+      "original_url": "https://www.python.org/",
+      "id": 1,
+      "fallback": "Python.org: Welcome to Python.org",
+      "text": "The official home of the Python Programming Language",
+      "title": "Welcome to Python.org",
+      "title_link": "https://www.python.org/",
+      "service_name": "Python.org",
+      "media_type": "external_link"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "rich_text",
+      "block_id": "apz",
+      "elements": [
+        {
+          "type": "rich_text_section",
+          "elements": [
+            {
+              "type": "link",
+              "url": "https://www.python.org/"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
