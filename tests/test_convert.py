@@ -174,6 +174,8 @@ def test_where_a_list_begins_is_read_from_what_says_so(start, expected):
         {"type": "rich_text"},
         {"type": "table"},
         {"type": "table", "rows": ["not a row", []]},
+        {"type": "data_table"},
+        {"type": "data_table", "caption": "", "rows": []},
         {"type": "rich_text", "elements": ["not an element", {"type": "unknown"}]},
         "not a block",
     ],
@@ -821,6 +823,90 @@ def test_a_raw_cell_is_read_as_the_text_it_holds():
     assert blocks_as_markdown(blocks) == (
         "| Item\\|name | *Count* |\n| --- | --- |\n| apples | 1,200 |"
     )
+
+
+def test_a_data_table_reads_as_its_caption_over_its_rows():
+    # As Slack returned a data table posted to a channel.
+    blocks = [
+        {
+            "type": "data_table",
+            "caption": "A Fabulous Table",
+            "rows": [
+                [
+                    {"type": "raw_text", "text": "Name"},
+                    {"type": "raw_text", "text": "Count"},
+                    {"type": "raw_text", "text": "Action"},
+                ],
+                [
+                    {
+                        "type": "rich_text",
+                        "elements": [
+                            {
+                                "type": "rich_text_section",
+                                "elements": [
+                                    {
+                                        "type": "text",
+                                        "text": "Blue",
+                                        "style": {"bold": True},
+                                    }
+                                ],
+                            }
+                        ],
+                    },
+                    {"type": "raw_number", "value": 3, "text": "3"},
+                    {
+                        "type": "action_cell",
+                        "element": {
+                            "type": "button",
+                            "text": {
+                                "type": "plain_text",
+                                "text": "Mark done",
+                                "emoji": True,
+                            },
+                            "action_id": "done",
+                        },
+                        "fallback": {"type": "raw_text", "text": "Open"},
+                    },
+                ],
+                [
+                    {"type": "raw_text", "text": "a|b"},
+                    {"type": "raw_number", "value": 10.5, "text": "10.5"},
+                    {
+                        "type": "action_cell",
+                        "element": {
+                            "type": "button",
+                            "text": {
+                                "type": "plain_text",
+                                "text": "Retry",
+                                "emoji": True,
+                            },
+                            "action_id": "retry",
+                        },
+                        "fallback": None,
+                    },
+                ],
+            ],
+        }
+    ]
+
+    assert blocks_as_markdown(blocks) == (
+        "**A Fabulous Table**\n\n"
+        "| Name | Count | Action |\n"
+        "| --- | --- | --- |\n"
+        "| **Blue** | 3 | [buttons: Mark done] |\n"
+        "| a\\|b | 10.5 | [buttons: Retry] |"
+    )
+
+
+@pytest.mark.parametrize("caption", [None, "", 1])
+def test_a_data_table_without_a_caption_reads_as_its_rows(caption):
+    block = {
+        "type": "data_table",
+        "caption": caption,
+        "rows": [[{"type": "raw_text", "text": "Name"}]],
+    }
+
+    assert blocks_as_markdown([block]) == "| Name |\n| --- |"
 
 
 def test_a_container_reads_as_its_heading_above_its_blocks():

@@ -91,6 +91,8 @@ def _block_markdown(block: object) -> str:
             return _rich_text_markdown(block.get("elements"))
         case "table":
             return _table_markdown(block.get("rows"))
+        case "data_table":
+            return _data_table_markdown(block)
         case "divider":
             return "---"
         case "markdown":
@@ -778,6 +780,25 @@ def _table_markdown(rows: object) -> str:
     return "\n".join(lines)
 
 
+def _data_table_markdown(block: dict) -> str:
+    """
+    Read a data table block as its caption over a Markdown table.
+
+    Slack shows the caption as a title above the table, and takes the
+    first row for the header, as a Markdown table does.
+
+    Args:
+        block (dict): A data table block.
+
+    Returns:
+        str: The caption in bold and the table, each left out when empty.
+    """
+    caption = block.get("caption")
+    title = f"**{caption}**" if isinstance(caption, str) and caption else ""
+    table = _table_markdown(block.get("rows"))
+    return "\n\n".join(part for part in (title, table) if part)
+
+
 def _cell_markdown(cell: object) -> str:
     """
     Read one table cell as the text of a single row.
@@ -786,8 +807,9 @@ def _cell_markdown(cell: object) -> str:
     so a cell holding either is written as one that can be read back.
 
     Args:
-        cell (object): One cell: a rich text block, or a `raw_text` or
-            `raw_number` object holding its text as it stands.
+        cell (object): One cell: a rich text block, a `raw_text` or
+            `raw_number` object holding its text as it stands, or an
+            `action_cell` holding a button.
 
     Returns:
         str: The cell's text.
@@ -795,7 +817,12 @@ def _cell_markdown(cell: object) -> str:
     if not isinstance(cell, dict):
         return ""
     raw = cell.get("text")
-    text = raw if isinstance(raw, str) else _rich_text_markdown(cell.get("elements"))
+    if isinstance(raw, str):
+        text = raw
+    elif cell.get("type") == "action_cell":
+        text = _widget_markdown(cell.get("element"))
+    else:
+        text = _rich_text_markdown(cell.get("elements"))
     return " ".join(text.split("\n")).replace("|", "\\|").strip()
 
 
