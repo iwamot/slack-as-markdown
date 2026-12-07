@@ -1066,6 +1066,8 @@ def test_mrkdwn_code_preserves_literal_links_and_formatting_across_contexts():
         "a < b && b > c",
         "literal &lt; and &amp;",
         "<https://example.com/a>\n*literal*",
+        "*text*, _text_ and ~text~",
+        "if 4*q + r - t < n*t:\n    q, r = 10*q, 10*(r-n*t)",
     )
     for body, (opening, closing), (before, shown_before), (
         after,
@@ -1102,30 +1104,6 @@ def test_mrkdwn_code_preserves_literal_links_and_formatting_across_contexts():
     "content, expected",
     [
         (
-            """#include &lt;stdio.h&gt;
-int main(int argc, char *argv[])
-{
-    printf("Hello, world!\n");
-    return 0;
-}""",
-            """#include <stdio.h>
-int main(int argc, char *argv[])
-{
-    printf("Hello, world!\n");
-    return 0;
-}""",
-        ),
-    ],
-)
-def test_unescaping(content, expected):
-    result = _unescape(content)
-    assert result == expected
-
-
-@pytest.mark.parametrize(
-    "content, expected",
-    [
-        (
             "Sentence with *bold text*, _italic text_ and ~strikethrough text~.",
             "Sentence with **bold text**, *italic text* and ~~strikethrough text~~.",
         ),
@@ -1134,14 +1112,6 @@ def test_unescaping(content, expected):
             "Sentence with ***bold and italic text*** and ***bold and italic text***.",
         ),
         (
-            "Code block ```*text*, _text_ and ~text~``` shouldn't be changed.",
-            "Code block ```*text*, _text_ and ~text~``` shouldn't be changed.",
-        ),
-        (
-            "Inline code `*text*, _text_ and ~text~` shouldn't be changed.",
-            "Inline code `*text*, _text_ and ~text~` shouldn't be changed.",
-        ),
-        (
             "```Some `*bold text* inside inline code` inside a code block``` shouldn't be changed.",
             "```Some `*bold text* inside inline code` inside a code block``` shouldn't be changed.",
         ),
@@ -1162,32 +1132,8 @@ def test_unescaping(content, expected):
             "~ not strikethrough~, ~not strikethrough ~, ~ not strikethrough ~, ~~, ~ ~, ~  ~, ~   ~",
         ),
         (
-            """The following multiline code block shouldn't be translated:
-```
-if 4*q + r - t < n*t:
-    q, r, t, k, n, l = 10*q, 10*(r-n*t), t, k, (10*(3*q+r))//t - 10*n, l
-else:
-    q, r, t, k, n, l = q*l, (2*q+r)*l, t*l, k+1, (q*(7*k+2)+r*l)//(t*l), l+2
-```""",
-            """The following multiline code block shouldn't be translated:
-```
-if 4*q + r - t < n*t:
-    q, r, t, k, n, l = 10*q, 10*(r-n*t), t, k, (10*(3*q+r))//t - 10*n, l
-else:
-    q, r, t, k, n, l = q*l, (2*q+r)*l, t*l, k+1, (q*(7*k+2)+r*l)//(t*l), l+2
-```""",
-        ),
-        (
-            "snake_case_names and dunders like __init__ shouldn't be changed",
-            "snake_case_names and dunders like __init__ shouldn't be changed",
-        ),
-        (
             "bare arithmetic 2*3*4 and globs src/*.py shouldn't be changed",
             "bare arithmetic 2*3*4 and globs src/*.py shouldn't be changed",
-        ),
-        (
-            "mid-word markers foo*bar*baz and approx~1~2 shouldn't be changed",
-            "mid-word markers foo*bar*baz and approx~1~2 shouldn't be changed",
         ),
         (
             "punctuation-adjacent (*bold*) and *bold*. should be changed",
@@ -1196,10 +1142,6 @@ else:
         (
             "CJK-adjacent これは*太字*と_斜体_と~取り消し~です shouldn't be changed",
             "CJK-adjacent これは*太字*と_斜体_と~取り消し~です shouldn't be changed",
-        ),
-        (
-            "already-Markdown **bold** shouldn't be changed",
-            "already-Markdown **bold** shouldn't be changed",
         ),
         # Backticks nothing closes, as Slack rendered them on 2026-11-23.
         ("`a *b*", "`a **b**"),
@@ -1244,7 +1186,17 @@ def test_unescaping_reverses_slacks_escaping():
     # Slack escapes &, <, and > in message text, & first. Text that already
     # reads like an escape, as &lt; typed by a person does, comes back as
     # typed rather than unescaped twice.
-    pieces = ("&", "<", ">", "&lt;", "&gt;", "&amp;", "a;", "日本語")
+    pieces = (
+        "&",
+        "<",
+        ">",
+        "&lt;",
+        "&gt;",
+        "&amp;",
+        "a;",
+        "日本語",
+        "#include <stdio.h>\n",
+    )
     for size in range(4):
         for selected in product(pieces, repeat=size):
             text = "".join(selected)
@@ -1269,6 +1221,9 @@ def test_mrkdwn_converts_formatting_and_nothing_else():
         "<!here>": "<!here>",
         "*a\nb*": "*a\nb*",
         "snake_case_name": "snake_case_name",
+        "__init__": "__init__",
+        "foo*bar*baz": "foo*bar*baz",
+        "approx~1~2": "approx~1~2",
         "_lead_ing": "_lead_ing",
         "**dbl**": "**dbl**",
         "__dbl__": "__dbl__",
