@@ -1,8 +1,8 @@
 """Messages read back from Slack, one of each shape the package reads.
 
-Each fixture is a message posted to a test workspace on 2026-11-28 and read
-back with `conversations.history`, with the workspace's IDs and URLs
-replaced. A heading written in Slack's composer arrives inside `rich_text`,
+Each fixture is a message posted to a test workspace on 2026-11-28, or on
+2026-08-28 for `every-markdown-syntax.json`, and read back with its IDs and
+URLs replaced. A heading written in Slack's composer arrives inside `rich_text`,
 where one posted as Markdown through the API arrives as a `header` block,
 so both are here.
 """
@@ -29,11 +29,57 @@ MARKDOWN_FROM_API = (
     "\U0001f389 \U0001f44d\U0001f3fb <@U0123456> <#C0123456> <!here>"
 )
 
+EVERY_SYNTAX = """# Heading one
+
+## Heading two
+
+### Heading three
+
+Plain paragraph with **bold**, *italic*, *underscore italic*, ~~strike~~, `inline code`,
+a [labelled link](https://example.com), a bare https://example.com/bare URL,
+a mention <@U0123456>, a channel <#C0123456>, and an emoji 🎉.
+
+- bullet one
+- bullet two
+    - nested bullet
+        - deeper bullet
+- bullet three
+
+1. ordered one
+2. ordered two
+    1. nested ordered
+3. ordered three
+
+> a quote line
+> a second quote line
+
+```python
+def hello() -> str:
+    return "world"
+```
+
+```
+fence without a language
+```
+
+| fruit | count | note |
+| --- | --- | --- |
+| りんご | 3 | 日本語セル |
+| banana | 5 | plain |
+
+---
+
+[alt text](https://example.com/image.png)
+
+Final paragraph."""
+
 SHARED_FROM = "https://example.slack.com/archives/C0123456/p1795869996297349"
 
 EXPECTED = {
     # Markdown posted with `markdown_text`.
     "markdown-from-api.json": MARKDOWN_FROM_API,
+    # A bot's message, the `text` of which loses headings and the table.
+    "every-markdown-syntax.json": EVERY_SYNTAX,
     # A link to the message above, which Slack unfurled into a copy of it.
     "shared-message.json": (
         f"{SHARED_FROM}\n\n[Welt](https://example.slack.com/services/B0654321)\n\n"
