@@ -91,12 +91,8 @@ Every function takes the value as Slack returns it and returns a string, empty w
 - **Attachments**: an app's attachment, read as its pretext, author, title, text, fields, image, footer and buttons. A message shared into another is read from the original's blocks, under its author, with a link back to it.
 - **Mentions**: written in Slack's own form, such as `<@U0123456>`, `<#C0123456>` and `<!here>`, in `text` with the name after the `|` left as written. Slack sends IDs only, and an agent replying can write the same form back.
 - **Emoji**: an emoji in rich text is written as the character, skin tone included; an emoji a workspace added comes with no character and keeps its name, such as `:partyparrot:`. A shortcode in mrkdwn `text`, such as `:rocket:`, is left as written.
-
-## Out of scope
-
-- **Files**: a message's `files` are not read. Their names and contents are for the caller to fetch and place.
-- **Names**: user and channel names are not looked up. Doing so needs API calls, and every function here is a pure function of its input.
-- **Exact rendering**: the output is Markdown a reader understands, not a guarantee that a Markdown renderer draws it the way Slack does. Characters a person typed as text, such as `2*3*4`, are not escaped.
+- **Characters a person typed as text**, such as `2*3*4`: written as they are, so a Markdown renderer may draw them otherwise than Slack does.
+- **Files**: a message's `files` are not read. Fetch and place them yourself.
 
 ## How the shapes are known
 
