@@ -1,0 +1,418 @@
+from __future__ import annotations
+
+from itertools import pairwise, product
+
+from shapes import HEADING_LEVELS, holding, run, section, sequences
+
+from slack_as_markdown._convert import (
+    _emoji_markdown,
+    _inline_element,
+    _inline_markdown,
+    _link_markdown,
+    _list_start,
+    _preformatted_markdown,
+    _quote_markdown,
+    _reference,
+    _rich_header_markdown,
+    _rich_text_markdown,
+    _styled,
+    _unknown_element_markdown,
+    _with_prefix,
+)
+
+URL = "https://example.com/a_b"
+
+# Inline elements: what each reads as, and what it reads as in a code block,
+# where nothing is formatting.
+INLINE: list[tuple[object, str, str]] = [
+    (run("hi"), "hi", "hi"),
+    (run("2*3*4"), "2*3*4", "2*3*4"),
+    (run("a|b"), "a|b", "a|b"),
+    (run("b", bold=True), "**b**", "b"),
+    ({"type": "text", "text": "hi", "style": "not a dict"}, "hi", "hi"),
+    ({"type": "text"}, "", ""),
+    ({"type": "link", "url": URL, "text": "label"}, f"[label]({URL})", URL),
+    (
+        {"type": "link", "url": URL, "text": "b", "style": {"bold": True}},
+        f"[**b**]({URL})",
+        URL,
+    ),
+    ({"type": "link", "url": URL, "text": URL}, URL, URL),
+    ({"type": "link", "url": URL, "text": "exam…", "truncated": True}, URL, URL),
+    ({"type": "link", "url": URL}, URL, URL),
+    ({"type": "link", "text": "label"}, "label", "label"),
+    ({"type": "link"}, "", ""),
+    ({"type": "user", "user_id": "U0123"}, "<@U0123>", "<@U0123>"),
+    ({"type": "user"}, "", ""),
+    ({"type": "channel", "channel_id": "C0123"}, "<#C0123>", "<#C0123>"),
+    (
+        {"type": "usergroup", "usergroup_id": "S123"},
+        "<!subteam^S123>",
+        "<!subteam^S123>",
+    ),
+    ({"type": "broadcast", "range": "here"}, "<!here>", "<!here>"),
+    ({"type": "emoji", "name": "tada", "unicode": "1f389"}, "🎉", "🎉"),
+    ({"type": "emoji", "name": "partyparrot"}, ":partyparrot:", ":partyparrot:"),
+    ({"type": "emoji", "unicode": "", "name": ""}, "", ""),
+    ({"type": "emoji"}, "", ""),
+    ({"type": "date", "timestamp": 1, "fallback": "Aug 28"}, "Aug 28", "Aug 28"),
+    ({"type": "date", "timestamp": 1}, "", ""),
+    ({"type": "color", "value": "#F405B3"}, "#F405B3", "#F405B3"),
+    ({"type": "color"}, "", ""),
+    # Kinds not read by name keep the words they carry.
+    ({"type": "sticker", "text": "a sticker"}, "a sticker", "a sticker"),
+    ({"type": "poll", "fallback": "a poll"}, "a poll", "a poll"),
+    ({"type": "team", "team_id": "T0123"}, "", ""),
+    ("not an element", "", ""),
+]
+
+
+def test_an_inline_element_is_formatted_except_in_a_code_block():
+    for element, markdown, code in INLINE:
+        if isinstance(element, dict):
+            assert _inline_element(element, as_markdown=True) == markdown, element
+            assert _inline_element(element, as_markdown=False) == code, element
+
+
+def test_inline_elements_are_read_one_after_another():
+    for chosen in sequences(INLINE, 2):
+        elements = [element for element, _, _ in chosen]
+        markdown = "".join(shown for _, shown, _ in chosen)
+        code = "".join(characters for _, _, characters in chosen)
+        assert _inline_markdown(elements) == markdown, elements
+        assert _inline_markdown(elements, as_markdown=False) == code, elements
+    for elements in (None, "x", {}):
+        assert _inline_markdown(elements) == ""
+
+
+def test_styles_wrap_the_words_and_not_the_spaces_around_them():
+    # Underline has no Markdown. The markers nest in one order, code
+    # innermost, since nothing inside code is formatting.
+    names = ("strike", "bold", "italic", "code", "underline")
+    markers = ("~~", "**", "*", "`", "")
+    for chosen in product([False, True], repeat=len(names)):
+        style = dict(zip(names, chosen, strict=True))
+        opening = "".join(m for m, on in zip(markers, chosen, strict=True) if on)
+        closing = "".join(
+            m for m, on in zip(markers[::-1], chosen[::-1], strict=True) if on
+        )
+        for before, words, after in product(
+            ("", " ", "\n "), ("hi", "two words", "日本語"), ("", " ")
+        ):
+            shown = f"{before}{opening}{words}{closing}{after}"
+            assert _styled(f"{before}{words}{after}", style) == shown, style
+        # Spaces alone have no words to wrap.
+        assert [_styled(blank, style) for blank in ("", "  ", "\n")] == ["", "  ", "\n"]
+
+
+def test_a_link_is_labelled_only_by_words_of_its_own():
+    labels = [
+        ("label", "label"),
+        ("a_b *c*", "a_b *c*"),
+        (URL, None),
+        ("", None),
+        (None, None),
+        (1, None),
+    ]
+    styles = [(None, ""), ("not a dict", ""), ({"bold": True}, "**"), ({}, "")]
+    for (text, label), (style, marker), truncated, as_markdown in product(
+        labels, styles, (None, False, True), (False, True)
+    ):
+        element = holding(
+            type="link", url=URL, text=text, style=style, truncated=truncated
+        )
+        # A truncated label is the URL cut short.
+        labelled = label is not None and truncated is not True and as_markdown
+        expected = f"[{marker}{label}{marker}]({URL})" if labelled else URL
+        assert _link_markdown(element, as_markdown=as_markdown) == expected, element
+        for url in (None, "", 1):
+            pointless = holding(type="link", url=url, text=text)
+            assert _link_markdown(pointless, as_markdown=as_markdown) == (
+                text if isinstance(text, str) else ""
+            )
+
+
+def test_a_reference_is_written_as_slack_reads_it():
+    for sigil, identifier in product(("@", "#", "!", "!subteam^"), ("U0123", "here")):
+        assert _reference(sigil, identifier) == f"<{sigil}{identifier}>"
+        for nothing in (None, "", 1):
+            assert _reference(sigil, nothing) == ""
+
+
+def test_an_emoji_is_the_characters_its_code_points_name():
+    # Single emoji, a skin tone, a joined sequence, a keycap and a flag are
+    # all code points joined by `-`, those under four digits written with
+    # leading zeros (`0023-fe0f-20e3`, observed 2026-11-28).
+    points = (0x1F44D, 0x1F3FB, 0x1F468, 0x200D, 0x1F469, 0x23, 0xFE0F, 0x20E3, 0x1F1EF)
+    family = (0x1F468, 0x200D, 0x1F469, 0x200D, 0x1F467)
+    for chosen, width in product([*sequences(points, 3), family], (0, 4)):
+        if chosen:
+            code = "-".join(f"{point:0{width}x}" for point in chosen)
+            emoji = {"type": "emoji", "name": "any", "unicode": code}
+            assert _emoji_markdown(emoji) == "".join(map(chr, chosen))
+
+
+def test_an_emoji_without_code_points_keeps_its_name():
+    names = [("partyparrot", ":partyparrot:"), ("", ""), (None, ""), (1, "")]
+    for (name, shown), code in product(names, (None, "", 1)):
+        assert _emoji_markdown(holding(type="emoji", name=name, unicode=code)) == shown
+
+
+# Runs of inline elements, each with what it reads as.
+RUNS: list[tuple[object, str]] = [
+    ([run("said")], "said"),
+    ([run("b", bold=True), run(" and "), run("i", italic=True)], "**b** and *i*"),
+    ([run("one\ntwo")], "one\ntwo"),
+    ([], ""),
+    (None, ""),
+]
+
+
+def test_a_heading_is_written_at_its_level_or_at_the_top_one():
+    for (elements, title), (level, depth) in product(RUNS, HEADING_LEVELS):
+        element = holding(type="rich_text_header", level=level, elements=elements)
+        expected = f"{'#' * depth} {title}\n" if title else ""
+        assert _rich_header_markdown(element) == expected, element
+    for spaces in (" ", "\n"):
+        around = {"elements": [run(f"{spaces}Title{spaces}")]}
+        assert _rich_header_markdown(around) == "# Title\n"
+        assert _rich_header_markdown({"elements": [run(spaces)]}) == ""
+
+
+def test_every_line_of_a_quote_is_marked():
+    for texts in sequences(["one", "two words", ""], 3):
+        text = "\n".join(texts)
+        shown = _quote_markdown([run(text)])
+        body = text.strip("\n")
+        # Taking the marks off gives the text back.
+        read = shown.splitlines()
+        assert all(line.startswith("> ") for line in read), text
+        assert [line[2:] for line in read] == (body.split("\n") if body else []), text
+        assert shown == "" or shown.endswith("\n")
+    assert _quote_markdown(None) == ""
+
+
+def test_a_code_block_holds_its_characters_as_they_stand():
+    languages = [("csv", "csv"), ("", ""), (None, ""), (1, "")]
+    bodies = [
+        (
+            [run("**x**", bold=True), {"type": "link", "url": URL, "text": "b"}],
+            f"**x**{URL}",
+        ),
+        ([run("\nif a:\n    b\n")], "if a:\n    b"),
+        ([], ""),
+        (None, ""),
+    ]
+    for (language, named), (elements, code) in product(languages, bodies):
+        element = holding(
+            type="rich_text_preformatted", language=language, elements=elements
+        )
+        assert _preformatted_markdown(element) == f"```{named}\n{code}\n```\n"
+
+
+def test_an_element_of_an_unknown_kind_is_read_through_its_fallback_first():
+    fallbacks = [
+        (section(run("shown", bold=True)), "**shown**\n"),
+        (section(run("a\nb\n")), "a\nb\n"),
+        ({"type": "rich_text_quote", "elements": [run("q")]}, "> q\n"),
+        (
+            {"type": "rich_text_preformatted", "elements": [run("x = 1")]},
+            "```\nx = 1\n```\n",
+        ),
+        ({"type": "rich_text_header", "level": 2, "elements": [run("h")]}, "## h\n"),
+        (
+            {
+                "type": "rich_text_list",
+                "style": "ordered",
+                "elements": [section(run("i"))],
+            },
+            "1. i\n",
+        ),
+        (section(), ""),
+    ]
+    for (fallback, shown), (elements, _) in product(fallbacks, RUNS):
+        element = holding(type="callout", fallback=fallback, elements=elements)
+        assert _unknown_element_markdown(element) == shown, element
+    for (elements, words), fallback in product(RUNS, (None, "x")):
+        element = holding(type="callout", fallback=fallback, elements=elements)
+        assert _unknown_element_markdown(element) == (f"{words}\n" if words else "")
+
+
+STYLED = run("shown", bold=True)
+# Elements that start on a line of their own, and the lines each reads as.
+OWN_LINES: list[tuple[object, list[str]]] = [
+    ({"type": "rich_text_quote", "elements": [run("q\nr")]}, ["> q", "> r"]),
+    ({"type": "rich_text_quote"}, []),
+    (
+        {"type": "rich_text_preformatted", "language": "csv", "elements": [run("a,b")]},
+        ["```csv", "a,b", "```"],
+    ),
+    (
+        {"type": "rich_text_preformatted", "elements": [run("**x**", bold=True)]},
+        ["```", "**x**", "```"],
+    ),
+    ({"type": "rich_text_header", "level": 2, "elements": [run("h")]}, ["## h"]),
+    ({"type": "rich_text_header", "level": 1, "elements": [run(" ")]}, []),
+    (
+        {"type": "rich_text_list", "style": "bullet", "elements": [section(run("i"))]},
+        ["- i"],
+    ),
+    ({"type": "rich_text_divider"}, ["---"]),
+    ({"type": "rich_text_divider", "fallback": None}, ["---"]),
+    # Kinds not read by name: through the fallback, else by their own words.
+    (
+        {
+            "type": "rich_text_callout",
+            "elements": [run("inner")],
+            "fallback": section(STYLED),
+        },
+        ["**shown**"],
+    ),
+    (
+        {
+            "type": "rich_text_callout",
+            "fallback": {"type": "rich_text_quote", "elements": [STYLED]},
+        },
+        ["> **shown**"],
+    ),
+    ({"type": "rich_text_callout", "elements": [run("a\nb")]}, ["a", "b"]),
+    ({"type": "rich_text_callout"}, []),
+    ("not an element", []),
+]
+# Paragraphs, which carry their own line breaks or, before some elements, none.
+PARAGRAPHS: list[tuple[object, list[str]]] = [
+    (section(run("Steps:")), ["Steps:"]),
+    (section(run("line\n")), ["line"]),
+    (section(run("para\n\n")), ["para"]),
+    (section(), []),
+]
+
+
+def test_an_element_starts_on_a_line_of_its_own_and_a_rule_after_a_blank_one():
+    # A rule right under a line would make that line a heading.
+    for chosen in sequences([*OWN_LINES, *PARAGRAPHS], 3):
+        read_ones = [row for row in chosen if isinstance(row[0], dict)]
+        if any(a in PARAGRAPHS and b in PARAGRAPHS for a, b in pairwise(read_ones)):
+            continue
+        shown = _rich_text_markdown([element for element, _ in chosen])
+        read = shown.splitlines()
+        assert [line for line in read if line] == [
+            line for _, expected in chosen for line in expected
+        ], chosen
+        for index, line in enumerate(read):
+            if line == "---" and index > 0:
+                assert read[index - 1] == "", chosen
+        if not any(text == section(run("para\n\n")) for text, _ in chosen):
+            # No other blank line than those above rules.
+            assert read.count("") <= read.count("---"), chosen
+
+
+def test_paragraphs_next_to_each_other_run_on():
+    texts = ["a", "b\n", "\n", " c ", ""]
+    for chosen in sequences(texts, 3):
+        elements = [section(run(text)) for text in chosen]
+        assert _rich_text_markdown(elements) == "".join(chosen)
+    for elements in (None, "x", {}):
+        assert _rich_text_markdown(elements) == ""
+
+
+def expected_number(elements, index):
+    """The number the first item of a list takes, told from what is above it."""
+    _, indent, style, start = elements[index]
+    if isinstance(start, int) and not isinstance(start, bool) and start >= 1:
+        return start
+    for above in reversed(range(index)):
+        if elements[above] is None or elements[above][1] < indent:
+            break
+        if elements[above][1] == indent:
+            if elements[above][2] == style:
+                items = elements[above][0]
+                return expected_number(elements, above) + len(items)
+            break
+    return 1
+
+
+def check_list_run(elements):
+    """Check lists, each (items, indent, style, start), None being a paragraph."""
+    shapes: list[object] = []
+    expected: list[str] = []
+    for index, element in enumerate(elements):
+        if element is None:
+            shapes.append(section(run("text\n")))
+            expected.append("text")
+            continue
+        items, indent, style, start = element
+        shape: dict[str, object] = {
+            "type": "rich_text_list",
+            "indent": indent,
+            "elements": [section(run(item)) for item in items],
+        }
+        if style is not None:
+            shape["style"] = style
+        if start is not None:
+            shape["start"] = start
+        shapes.append(shape)
+        for offset, item in enumerate(items):
+            marker = "- "
+            if style == "ordered":
+                marker = f"{expected_number(elements, index) + offset}. "
+            first, *rest = item.split("\n")
+            expected.append("    " * indent + marker + first)
+            expected += [" " * (4 * indent + len(marker)) + line for line in rest]
+    shown = _rich_text_markdown(shapes)
+    assert shown == "".join(f"{line}\n" for line in expected), elements
+
+
+def test_lists_nest_and_count_on_after_what_is_nested_in_them():
+    # A nested list is a sibling at a deeper indent. The list after it goes on
+    # counting; one after a paragraph, or in another style, starts again.
+    items = ["one\ntwo", "x"]
+    starting = [
+        (items, indent, style, start)
+        for indent, style, start in product(
+            (0, 1, 2), ("ordered", "bullet"), (None, 1, 10)
+        )
+    ]
+    for elements in sequences([*starting, None], 3):
+        check_list_run(elements)
+    unstarted = [
+        (["i"], i, s, None) for i, s in product((0, 1, 2), ("ordered", "bullet"))
+    ]
+    for elements in product([*unstarted, None], repeat=5):
+        check_list_run(elements)
+
+
+def test_what_a_list_says_wrongly_or_not_at_all_reads_as_the_simplest_list():
+    # A start that counts nothing starts at one; no style is a bullet.
+    for style, start in product(("ordered", "bullet", None), (0, -1, True, "3")):
+        check_list_run([(["a", "b"], 0, style, start)])
+    for indent in (None, -1, "not a number"):
+        shape = {
+            "type": "rich_text_list",
+            "indent": indent,
+            "elements": [section(run("one\ntwo")), "not an item"],
+        }
+        assert _rich_text_markdown([shape]) == "- one\n  two\n"
+    for elements in (None, "x", []):
+        shape = {"type": "rich_text_list", "elements": elements}
+        assert _rich_text_markdown([shape]) == ""
+
+
+def test_a_list_starts_where_it_says_if_that_is_a_number_to_count_from():
+    for start in (1, 2, 10):
+        assert _list_start({"start": start, "offset": start - 1}) == start
+    for start in (None, 0, -1, True, False, "3", 1.5):
+        assert _list_start(holding(start=start)) is None
+
+
+def test_the_lines_of_an_item_start_in_one_column():
+    for prefix, texts in product(
+        ("- ", "10. ", "    - "), sequences(["a", "", " b"], 3)
+    ):
+        body = "\n".join(texts)
+        shown = _with_prefix(prefix, body)
+        assert shown.startswith(prefix)
+        assert [line[len(prefix) :] for line in shown.split("\n")] == body.split("\n")
+        assert all(
+            line[: len(prefix)] == " " * len(prefix) for line in shown.split("\n")[1:]
+        )
