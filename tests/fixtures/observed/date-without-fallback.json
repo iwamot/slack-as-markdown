@@ -1,0 +1,21 @@
+{
+  "text": "d",
+  "blocks": [
+    {
+      "type": "rich_text",
+      "block_id": "8jIkU",
+      "elements": [
+        {
+          "type": "rich_text_section",
+          "elements": [
+            {
+              "type": "date",
+              "timestamp": 1720710212,
+              "format": "Posted {date_num} at {time} ok"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

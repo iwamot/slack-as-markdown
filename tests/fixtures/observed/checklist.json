@@ -1,0 +1,42 @@
+{
+  "text": "• a\n• ~b~",
+  "blocks": [
+    {
+      "type": "rich_text",
+      "block_id": "N8U3n9",
+      "elements": [
+        {
+          "type": "rich_text_list",
+          "elements": [
+            {
+              "type": "rich_text_section",
+              "elements": [
+                {
+                  "type": "text",
+                  "text": "a"
+                }
+              ],
+              "checked": false
+            },
+            {
+              "type": "rich_text_section",
+              "elements": [
+                {
+                  "type": "text",
+                  "text": "b",
+                  "style": {
+                    "strike": true
+                  }
+                }
+              ],
+              "checked": true
+            }
+          ],
+          "style": "bullet",
+          "indent": 0,
+          "checklist": true
+        }
+      ]
+    }
+  ]
+}

@@ -31,6 +31,7 @@ Slack adds later still reads as the words it holds.
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime, timedelta
 
 # The Markdown wrappers for a text run's styles, innermost first.
 _STYLE_MARKERS = (("italic", "*"), ("bold", "**"), ("strike", "~~"))
@@ -43,15 +44,19 @@ _LIST_INDENT = "    "
 # The deepest heading Markdown gives a level to.
 _MAX_HEADING_LEVEL = 6
 
+# Code, between three backticks or one. Three open code only where no letter or
+# digit stands before them, and close it only where none stands after; where
+# more than three stand together, the last three close (observed 2026-12-29).
+_MRKDWN_CODE = r"(?<![^\W_])```(?s:.+?)```(?![^\W_]|`)|`[^`\n]+?`"
+
 # Code wins over links inside it; a link wins over code markers in its label.
 # Only schemes Slack linkifies are links. Anything else Slack writes in angle
 # brackets — a mention, a channel, a user group — is a reference, kept as
 # written: the name after its `|` is a name, not text to format.
 _MRKDWN_SPAN = re.compile(
-    r"(?P<code>```.+?```|`[^`\n]+?`)"
+    rf"(?P<code>{_MRKDWN_CODE})"
     r"|<(?P<url>(?:https?|mailto):[^|>\s]+)(?:\|(?P<label>[^>]*))?>"
-    r"|(?P<reference><[^<>\n]*>)",
-    re.DOTALL,
+    r"|(?P<reference><[^<>\n]*>)"
 )
 
 
@@ -225,7 +230,8 @@ def mrkdwn_as_markdown(text: str) -> str:
     Returns:
         str: The same string as Markdown.
     """
-    # Links must be opaque to emphasis, including emphasis around a link.
+    # Links must be opaque to emphasis, including emphasis around a link, and
+    # so must the code blocks, which are written out whole here.
     # Choosing a prefix absent from the input keeps literal text from being
     # mistaken for a protected link when those links are put back.
     prefix = "\0"
@@ -234,9 +240,12 @@ def mrkdwn_as_markdown(text: str) -> str:
     links: dict[str, str] = {}
 
     def protect(match: re.Match[str]) -> str:
+        opening = closing = ""
         if match["code"] is not None:
-            return match[0]
-        if match["reference"] is not None:
+            if "\n" not in match["code"]:
+                return match[0]
+            opening, shown, closing = _mrkdwn_code_block(match)
+        elif match["reference"] is not None:
             shown = _unescape(match["reference"])
         else:
             url = _unescape(match["url"])
@@ -244,7 +253,7 @@ def mrkdwn_as_markdown(text: str) -> str:
             shown = f"[{_mrkdwn_styles(_unescape(label))}]({url})" if label else url
         token = f"{prefix}{len(links)}{prefix}"
         links[token] = shown
-        return token
+        return f"{opening}{token}{closing}"
 
     protected = _MRKDWN_SPAN.sub(protect, text)
     converted = _mrkdwn_styles(_unescape(protected))
@@ -252,6 +261,43 @@ def mrkdwn_as_markdown(text: str) -> str:
         rf"{re.escape(prefix)}[0-9]+{re.escape(prefix)}",
         lambda match: links[match[0]],
         converted,
+    )
+
+
+def _mrkdwn_code_block(match: re.Match[str]) -> tuple[str, str, str]:
+    """
+    Read code of several lines in a mrkdwn string as a code block.
+
+    Slack draws such code apart from the text around it, and takes whatever
+    follows the opening backticks for the code's first line, a language's
+    name included (observed 2026-12-29). Markdown takes a line that opens a
+    fence for its language and ends the fence only on a line of its own, so
+    the backticks are given lines of their own. In a quote, those lines
+    carry the quote's mark.
+
+    Args:
+        match (re.Match[str]): The code, in the string it was found in.
+
+    Returns:
+        tuple[str, str, str]: What starts the block's line, the block, and
+            what starts the line of the text after it.
+    """
+    before = match.string[: match.start()].rpartition("\n")[2]
+    after = match.string[match.end() :]
+    quote = re.match(r"(?:&gt;|>)+ ?", before)
+    written = quote[0] if quote else ""
+    code = match["code"][3:-3]
+    if written:
+        # Someone who marks every line of a quote marks the code's as well.
+        first, *rest = code.split("\n")
+        if all(re.match(r"&gt;|>", line) for line in rest):
+            code = "\n".join([first, *(re.sub(r"^(?:&gt;|>) ?", "", x) for x in rest)])
+    mark = _unescape(written)
+    block = _fenced(_unescape(code)).replace("\n", f"\n{mark}")
+    return (
+        "" if before == written else f"\n{written}",
+        block,
+        "" if not after or after.startswith("\n") else f"\n{written}",
     )
 
 
@@ -675,9 +721,27 @@ def _list_markdown(element: dict, numbering: dict[int, tuple[str, int]]) -> str:
         marker = f"{number}. " if style == "ordered" else "- "
         prefix = f"{_LIST_INDENT * indent}{marker}"
         body = _inline_markdown(item.get("elements")).strip("\n")
-        lines.append(_with_prefix(prefix, body))
+        lines.append(_with_prefix(prefix, f"{_checkbox(item)}{body}"))
     numbering[indent] = (style, number)
     return "".join(f"{line}\n" for line in lines)
+
+
+def _checkbox(item: dict) -> str:
+    """
+    Read whether an item of a checklist is done.
+
+    Args:
+        item (dict): A list's item, which says so in `checked` where the
+            list is a checklist (observed 2026-12-29).
+
+    Returns:
+        str: The box Markdown's task lists start an item with, or nothing for
+            an item of any other list.
+    """
+    checked = item.get("checked")
+    if not isinstance(checked, bool):
+        return ""
+    return "[x] " if checked else "[ ] "
 
 
 def _list_start(element: dict) -> int | None:
@@ -780,9 +844,25 @@ def _preformatted_markdown(element: dict) -> str:
     """
     language = element.get("language")
     named = language if isinstance(language, str) else ""
-    body = _inline_markdown(element.get("elements"), as_markdown=False).strip("\n")
+    body = _inline_markdown(element.get("elements"), as_markdown=False)
+    return f"{_fenced(body, named)}\n"
+
+
+def _fenced(code: str, language: str = "") -> str:
+    """
+    Write a text as a fenced code block.
+
+    Args:
+        code (str): The code. The newlines around it are left out.
+        language (str): The language the fence names, if any.
+
+    Returns:
+        str: The code between fences longer than any backticks in it, without
+            a newline at the end.
+    """
+    body = code.strip("\n")
     fence = "`" * max(3, _longest_backticks(body) + 1)
-    return f"{fence}{named}\n{body}\n{fence}\n"
+    return f"{fence}{language}\n{body}\n{fence}"
 
 
 def _longest_backticks(text: str) -> int:
@@ -950,8 +1030,7 @@ def _inline_element(element: dict, *, as_markdown: bool) -> str:
         case "emoji":
             return _emoji_markdown(element)
         case "date":
-            fallback = element.get("fallback")
-            return fallback if isinstance(fallback, str) else ""
+            return _date_text(element)
         case "color":
             value = element.get("value")
             return value if isinstance(value, str) else ""
@@ -962,6 +1041,40 @@ def _inline_element(element: dict, *, as_markdown: bool) -> str:
                 if isinstance(value, str):
                     return value
             return ""
+
+
+def _date_text(element: dict) -> str:
+    """
+    Read a date element as the text that stands in for it.
+
+    Slack draws a date in the time zone of whoever reads it. Its `fallback`
+    is the sender's own wording of it. Slack takes a date without one too
+    (observed 2026-12-29), and that is written in UTC in place of the
+    `{...}` tokens of its format, whose other words stay.
+
+    Args:
+        element (dict): A date element.
+
+    Returns:
+        str: The date, empty where there is none to read.
+    """
+    fallback = element.get("fallback")
+    if isinstance(fallback, str) and fallback:
+        return fallback
+    timestamp = element.get("timestamp")
+    if not isinstance(timestamp, int):
+        return ""
+    try:
+        at = datetime(1970, 1, 1, tzinfo=UTC) + timedelta(seconds=timestamp)
+    except OverflowError:
+        return ""
+    shown = f"{at.replace(tzinfo=None)} UTC"
+    form = element.get("format")
+    if not isinstance(form, str) or not form:
+        return shown
+    # One date and time stands for all the tokens: `{date} at {time}` is one
+    # moment written in two parts.
+    return re.sub(r"(?s)\{\w+\}(?:.*\{\w+\})?", lambda _: shown, form)
 
 
 def _emoji_markdown(element: dict) -> str:
@@ -1285,7 +1398,7 @@ def _mrkdwn_styles(content: str) -> str:
     # Split the input string into parts based on code blocks and inline code.
     # The split captures the code, so code sits at the odd indexes; a part at
     # an even index is text even when it opens on a backtick nothing closes.
-    parts = re.split(r"(?s)(```.+?```|`[^`\n]+?`)", content)
+    parts = re.split(rf"({_MRKDWN_CODE})", content)
 
     # Apply the bold, italic, and strikethrough formatting to text not within code
     result = ""

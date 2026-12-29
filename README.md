@@ -85,11 +85,13 @@ Every function takes the value as Slack returns it and returns a string, empty w
 
 ## What is read
 
-- **Rich text**: paragraphs, headings at their level, bullet and numbered lists with their nesting and numbering, quotes, with any list or code block inside them, code blocks with their language, and rules. Bold, italic, strike and code are written as Markdown; underline, which Markdown has no syntax for, is left as text.
+- **Rich text**: paragraphs, headings at their level, bullet and numbered lists with their nesting and numbering, checklists with what is done, quotes, with any list or code block inside them, code blocks with their language, and rules. Bold, italic, strike and code are written as Markdown; underline, which Markdown has no syntax for, is left as text.
 - **Rich text elements of a kind not listed here**: read through the `fallback` Slack attaches to them, or as the words they hold. The same goes for an inline element, such as a color, which is written as its value.
 - **Other blocks**: `header`, `section`, `context`, `markdown`, `table`, `data_table`, `image`, `video`, `divider`, `plan`, `task_card`, `actions` and `input`, and the blocks inside `container`, `card` and `carousel`. Buttons, menus and input fields are named in brackets, such as `[buttons: Approve | Deny]`. A block of a kind not listed here is read for the text it holds.
 - **Attachments**: an app's attachment, read as its pretext, author, title, text, fields, image, footer and buttons. A message shared into another is read from the original's blocks, under its author, with a link back to it.
 - **Mentions**: written in Slack's own form, such as `<@U0123456>`, `<#C0123456>` and `<!here>`, in `text` with the name after the `|` left as written. Slack sends IDs only, and an agent replying can write the same form back.
+- **Dates**: written as the `fallback` the sender gave, or in UTC where there is none.
+- **Code of several lines in mrkdwn `text`**: written as a code block on lines of its own. Slack takes a word right after the opening backticks for the first line of the code, not for its language, and so does this.
 - **Emoji**: an emoji in rich text is written as the character, skin tone included; an emoji a workspace added comes with no character and keeps its name, such as `:partyparrot:`. A shortcode in mrkdwn `text`, such as `:rocket:`, is left as written.
 - **Characters a person typed as text**, such as `2*3*4`: written as they are, so a Markdown renderer may draw them otherwise than Slack does.
 - **Files**: a message's `files` are not read. Fetch and place them yourself.
