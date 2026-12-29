@@ -37,6 +37,10 @@ from datetime import UTC, datetime, timedelta
 # The Markdown wrappers for a text run's styles, innermost first.
 _STYLE_MARKERS = (("italic", "*"), ("bold", "**"), ("strike", "~~"))
 
+# The words of one paragraph, without the spaces around them. Two newlines with
+# nothing but spaces between them are a blank line, which ends the paragraph.
+_PARAGRAPH = re.compile(r"\S+(?:(?!\s*\n\s*\n)\s+\S+)*")
+
 # What a list indents by per level. Four spaces put a nested item past the
 # marker of the item above it whether that marker is a bullet or a number,
 # which is what Markdown reads as nesting rather than as a list of its own.
@@ -1243,6 +1247,9 @@ def _link_markdown(element: dict, *, as_markdown: bool) -> str:
     """
     Read a link element as Markdown.
 
+    A label that runs over a blank line is linked paragraph by paragraph,
+    since a Markdown link ends where its paragraph does.
+
     Args:
         element (dict): A link element.
         as_markdown (bool): Whether to write the link back as Markdown, or
@@ -1259,14 +1266,14 @@ def _link_markdown(element: dict, *, as_markdown: bool) -> str:
     if (
         not as_markdown
         or not isinstance(label, str)
-        or not label
+        or not label.strip()
         or label == url
         or element.get("truncated") is True
     ):
         return url
     style = element.get("style")
     style = style if isinstance(style, dict) else {}
-    return f"[{_styled(label, style)}]({url})"
+    return _PARAGRAPH.sub(lambda words: f"[{_styled(words[0], style)}]({url})", label)
 
 
 def _styled(text: str, style: dict) -> str:
@@ -1274,7 +1281,9 @@ def _styled(text: str, style: dict) -> str:
     Write a text run's styles back as Markdown.
 
     The markers go inside the run's own surrounding spaces, since Markdown
-    reads emphasis by what sits against the marker.
+    reads emphasis by what sits against the marker. Each paragraph of the run
+    has markers of its own, since Markdown ends emphasis and inline code where
+    the paragraph ends.
 
     Args:
         text (str): The run's text.
@@ -1283,17 +1292,15 @@ def _styled(text: str, style: dict) -> str:
     Returns:
         str: The run, wrapped in the markers for the styles it carries.
     """
-    core = text.strip()
-    if not core:
-        return text
-    leading = text[: len(text) - len(text.lstrip())]
-    trailing = text[len(text.rstrip()) :]
-    if style.get("code"):
-        core = _code_span(core)
-    for name, marker in _STYLE_MARKERS:
-        if style.get(name):
-            core = f"{marker}{core}{marker}"
-    return f"{leading}{core}{trailing}"
+
+    def wrap(words: re.Match[str]) -> str:
+        shown = _code_span(words[0]) if style.get("code") else words[0]
+        for name, marker in _STYLE_MARKERS:
+            if style.get(name):
+                shown = f"{marker}{shown}{marker}"
+        return shown
+
+    return _PARAGRAPH.sub(wrap, text)
 
 
 def attachments_as_markdown(attachments: object) -> str:
