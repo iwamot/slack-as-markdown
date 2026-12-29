@@ -55,12 +55,16 @@ _MAX_HEADING_LEVEL = 6
 _MRKDWN_CODE = r"(?<![^\W_])```(?s:.+?)```(?![^\W_]|`)|`[^`\n]+?`"
 
 # Code wins over links inside it; a link wins over code markers in its label.
-# Only schemes Slack linkifies are links. Anything else Slack writes in angle
-# brackets — a mention, a channel, a user group — is a reference, kept as
-# written: the name after its `|` is a name, not text to format.
+# Only schemes Slack linkifies are links. A date is a moment, how to show it,
+# perhaps where it links to, and the sender's own words for it. Anything else
+# Slack writes in angle brackets — a mention, a channel, a user group — is a
+# reference, kept as written: the name after its `|` is a name, not text to
+# format.
 _MRKDWN_SPAN = re.compile(
     rf"(?P<code>{_MRKDWN_CODE})"
     r"|<(?P<url>(?:https?|mailto):[^|>\s]+)(?:\|(?P<label>[^>]*))?>"
+    r"|<!date\^(?P<timestamp>-?[0-9]+)\^(?P<format>[^|>^]*)"
+    r"(?:\^(?P<date_url>[^|>]+))?(?:\|(?P<fallback>[^>]*))?>"
     r"|(?P<reference><[^<>\n]*>)"
 )
 
@@ -265,6 +269,8 @@ def mrkdwn_as_markdown(text: str) -> str:
             opening, shown, closing = _mrkdwn_code_block(match)
         elif match["reference"] is not None:
             shown = _unescape(match["reference"])
+        elif match["timestamp"] is not None:
+            shown = _mrkdwn_date(match)
         else:
             url = _unescape(match["url"])
             label = match["label"]
@@ -280,6 +286,27 @@ def mrkdwn_as_markdown(text: str) -> str:
         lambda match: links[match[0]],
         converted,
     )
+
+
+def _mrkdwn_date(match: re.Match[str]) -> str:
+    """
+    Read a date in a mrkdwn string as a date element is read.
+
+    Args:
+        match (re.Match[str]): The date, in the string it was found in.
+
+    Returns:
+        str: The date's words, linked where the sender linked them.
+    """
+    words = _date_text(
+        {
+            "timestamp": int(match["timestamp"]),
+            "format": _unescape(match["format"]),
+            "fallback": _unescape(match["fallback"] or ""),
+        }
+    )
+    url = _unescape(match["date_url"] or "")
+    return _link_markdown({"text": words, "url": url}, as_markdown=True)
 
 
 def _mrkdwn_code_block(match: re.Match[str]) -> tuple[str, str, str]:
@@ -1468,7 +1495,7 @@ def _linked(attachment: dict, text_key: str, url_key: str) -> str:
         return text
     raw = attachment.get(text_key)
     if isinstance(raw, str) and any(
-        span["url"] is not None for span in _MRKDWN_SPAN.finditer(raw)
+        span["url"] or span["date_url"] for span in _MRKDWN_SPAN.finditer(raw)
     ):
         return text
     return f"[{text}]({url})"

@@ -8,6 +8,7 @@ from pathlib import Path
 from slack_as_markdown._convert import (
     _MRKDWN_SPAN,
     _mrkdwn_code_block,
+    _mrkdwn_date,
     _mrkdwn_styles,
     _unescape,
     blocks_as_markdown,
@@ -39,6 +40,41 @@ def test_mrkdwn_links_preserve_targets_and_labels_through_surrounding_formatting
 
 def slack_escaped(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+# How a date may be shown, and what that says in UTC of the moment Slack's
+# documentation takes for its examples.
+DATE_FORMATS = (
+    ("{date}", "2014-02-18 14:39:42 UTC"),
+    ("{date} at {time}", "2014-02-18 14:39:42 UTC"),
+    ("Posted {date_num} {time_secs}", "Posted 2014-02-18 14:39:42 UTC"),
+    ("Q&A < {ago}", "Q&A < 2014-02-18 14:39:42 UTC"),
+)
+DATE_FALLBACKS = ("February 18th, 2014 at 6:39 AM PST", "*Feb* 18_th_ > Q&A", "", None)
+DATE_LINKS = (None, "https://example.com/", "https://example.com/a^b?x=_1_&y=2")
+
+
+def test_a_date_is_the_senders_words_or_its_moment_in_utc_linked_where_it_links():
+    wrappers = (("", ""), ("*", "**"), ("_", "*"), ("~", "~~"))
+    for (form, in_utc), fallback, url, (marker, markdown) in product(
+        DATE_FORMATS, DATE_FALLBACKS, DATE_LINKS, wrappers
+    ):
+        date = f"<!date^1392734382^{slack_escaped(form)}"
+        if url is not None:
+            date += f"^{slack_escaped(url)}"
+        if fallback is not None:
+            date += f"|{slack_escaped(fallback)}"
+        date += ">"
+        # The words are shown as given: nothing in them is formatting.
+        words = fallback or in_utc
+        shown = f"[{words}]({url})" if url is not None else words
+        match = _MRKDWN_SPAN.fullmatch(date)
+        assert match is not None, date
+        assert _mrkdwn_date(match) == shown, date
+        text = f"{marker}due {date} or {date}{marker}"
+        expected = f"{markdown}due {shown} or {shown}{markdown}"
+        assert mrkdwn_as_markdown(text) == expected, text
+        assert mrkdwn_as_markdown(f"`{date}`") == f"`{_unescape(date)}`", date
 
 
 # Code that reads otherwise than it stands wherever it is taken for text.
@@ -231,6 +267,14 @@ def test_mrkdwn_converts_formatting_and_nothing_else():
         "<#C1|_x_>": "<#C1|_x_>",
         "<!subteam^S1|@_team_>": "<!subteam^S1|@_team_>",
         "<!here>": "<!here>",
+        "<!channel>": "<!channel>",
+        "<!everyone>": "<!everyone>",
+        "<!date^1392734382^{date} at {time}|Feb 18th, 6:39 AM PST>": (
+            "Feb 18th, 6:39 AM PST"
+        ),
+        "<!date^1392734382^{date}^https://example.com/_a_|_Feb_ 18>": (
+            "[_Feb_ 18](https://example.com/_a_)"
+        ),
         "*a\nb*": "*a\nb*",
         "snake_case_name": "snake_case_name",
         "__init__": "__init__",
