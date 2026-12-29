@@ -5,14 +5,18 @@ from itertools import pairwise, product
 from shapes import HEADING_LEVELS, holding, run, section, sequences
 
 from slack_as_markdown._convert import (
+    _bordered,
+    _code_span,
     _emoji_markdown,
     _inline_element,
     _inline_markdown,
     _link_markdown,
     _list_markdown,
     _list_start,
+    _longest_backticks,
     _preformatted_markdown,
     _quote_markdown,
+    _quoted,
     _reference,
     _rich_header_markdown,
     _rich_text_markdown,
@@ -210,6 +214,75 @@ def test_a_code_block_holds_its_characters_as_they_stand():
             type="rich_text_preformatted", language=language, elements=elements
         )
         assert _preformatted_markdown(element) == f"```{named}\n{code}\n```\n"
+
+
+def test_a_code_block_is_fenced_by_more_backticks_than_it_holds():
+    for texts in sequences(["a", "`", "```", "````", "\n"], 3):
+        code = "".join(texts).strip("\n")
+        shown = _preformatted_markdown({"language": "csv", "elements": [run(code)]})
+        opening, *held, closing = shown.splitlines()
+        fence = opening.removesuffix("csv")
+        assert fence == closing == "`" * len(fence), code
+        assert len(fence) >= 3, code
+        assert fence not in code, code
+        assert "\n".join(held) == code
+
+
+def test_the_longest_backticks_are_the_longest_run_that_fits():
+    for texts in sequences(["a", "`", "``", "\n"], 4):
+        text = "".join(texts)
+        longest = _longest_backticks(text)
+        assert "`" * longest in text
+        assert "`" * (longest + 1) not in text
+
+
+def test_inline_code_is_read_back_from_between_its_markers():
+    for texts in sequences(["a", "`", "``", " "], 4):
+        code = "".join(texts).strip()
+        if not code:
+            continue
+        shown = _code_span(code)
+        width = len(shown) - len(shown.lstrip("`"))
+        marker, inner = shown[:width], shown[width:-width]
+        assert shown == f"{marker}{inner}{marker}"
+        # Nothing in the code closes it early or runs into a marker.
+        assert marker not in inner, code
+        assert not inner.startswith("`"), code
+        assert not inner.endswith("`"), code
+        # Markdown takes one space off each end where both ends have one.
+        padded = inner.startswith(" ") and inner.endswith(" ")
+        assert (inner[1:-1] if padded else inner) == code
+
+
+def test_a_text_is_quoted_line_by_line():
+    for texts in sequences(["a", "> b", "", " c"], 3):
+        body = "\n".join(texts)
+        shown = _quoted(body)
+        if not body:
+            assert shown == ""
+            continue
+        assert shown.endswith("\n")
+        lines = shown.removesuffix("\n").split("\n")
+        assert all(line.startswith("> ") for line in lines), body
+        assert "\n".join(line[2:] for line in lines) == body
+
+
+def test_a_list_or_a_code_block_is_quoted_where_it_has_the_bar():
+    for texts in sequences(["- a\n", "```\n", "x\n", "\n"], 3):
+        shown = "".join(texts)
+        for border in (None, 0):
+            assert _bordered(holding(border=border), shown) == shown
+        quoted = _bordered({"border": 1}, shown)
+        assert [line.removeprefix("> ") for line in quoted.splitlines()] == (
+            shown.splitlines() if shown.strip("\n") or len(texts) > 1 else []
+        )
+    for element, lines in OWN_LINES:
+        if isinstance(element, dict) and element.get("type") in (
+            "rich_text_list",
+            "rich_text_preformatted",
+        ):
+            shown = _rich_text_markdown([{**element, "border": 1}])
+            assert shown.splitlines() == [f"> {line}" for line in lines]
 
 
 def test_an_element_of_an_unknown_kind_is_read_through_its_fallback_first():

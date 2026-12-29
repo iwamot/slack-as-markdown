@@ -1,8 +1,9 @@
 """Messages read back from Slack, one of each shape the package reads.
 
-Each fixture is a message posted to a test workspace on 2026-11-28, or on
-2026-08-28 for `every-markdown-syntax.json`, and read back with its IDs and
-URLs replaced. A heading written in Slack's composer arrives inside `rich_text`,
+Each fixture is a message posted to a test workspace on 2026-11-28, on
+2026-08-28 for `every-markdown-syntax.json`, or on 2026-12-29 for the quoted
+ones and those of code holding backticks, and read back with its IDs and URLs
+replaced. A heading written in Slack's composer arrives inside `rich_text`,
 where one posted as Markdown through the API arrives as a `header` block,
 so both are here.
 """
@@ -113,6 +114,12 @@ EXPECTED = {
     # A heading given italic, underline and strike. The composer offers no
     # bold inside a heading.
     "heading-styles-from-composer.json": "# ~~*Heading 1*~~",
+    # A list and a code block written inside a quote.
+    "quoted-list.json": "> - q1\n> - q2\n\nafter",
+    "quoted-code.json": "> ```\n> code\n> ```\n\nafter",
+    # Code that holds the characters code is written between.
+    "code-block-holding-a-fence.json": "````\n```\ninner\n```\n````\n\nafter",
+    "code-holding-a-backtick.json": "use ``a`b`` now",
 }
 
 

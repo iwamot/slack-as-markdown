@@ -1,0 +1,31 @@
+{
+  "text": "use `a`b` now",
+  "blocks": [
+    {
+      "type": "rich_text",
+      "block_id": "OETw8j",
+      "elements": [
+        {
+          "type": "rich_text_section",
+          "elements": [
+            {
+              "type": "text",
+              "text": "use "
+            },
+            {
+              "type": "text",
+              "text": "a`b",
+              "style": {
+                "code": true
+              }
+            },
+            {
+              "type": "text",
+              "text": " now"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

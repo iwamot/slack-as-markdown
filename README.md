@@ -85,7 +85,7 @@ Every function takes the value as Slack returns it and returns a string, empty w
 
 ## What is read
 
-- **Rich text**: paragraphs, headings at their level, bullet and numbered lists with their nesting and numbering, quotes, code blocks with their language, and rules. Bold, italic, strike and code are written as Markdown; underline, which Markdown has no syntax for, is left as text.
+- **Rich text**: paragraphs, headings at their level, bullet and numbered lists with their nesting and numbering, quotes, with any list or code block inside them, code blocks with their language, and rules. Bold, italic, strike and code are written as Markdown; underline, which Markdown has no syntax for, is left as text.
 - **Rich text elements of a kind not listed here**: read through the `fallback` Slack attaches to them, or as the words they hold. The same goes for an inline element, such as a color, which is written as its value.
 - **Other blocks**: `header`, `section`, `context`, `markdown`, `table`, `data_table`, `image`, `video`, `divider`, `plan`, `task_card`, `actions` and `input`, and the blocks inside `container`, `card` and `carousel`. Buttons, menus and input fields are named in brackets, such as `[buttons: Approve | Deny]`. A block of a kind not listed here is read for the text it holds.
 - **Attachments**: an app's attachment, read as its pretext, author, title, text, fields, image, footer and buttons. A message shared into another is read from the original's blocks, under its author, with a link back to it.

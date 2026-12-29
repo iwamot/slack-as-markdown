@@ -1,0 +1,50 @@
+{
+  "text": "&gt; • q1\n&gt; • q2\nafter",
+  "blocks": [
+    {
+      "type": "rich_text",
+      "block_id": "hXqE1n",
+      "elements": [
+        {
+          "type": "rich_text_list",
+          "elements": [
+            {
+              "type": "rich_text_section",
+              "elements": [
+                {
+                  "type": "text",
+                  "text": "q1"
+                }
+              ]
+            },
+            {
+              "type": "rich_text_section",
+              "elements": [
+                {
+                  "type": "text",
+                  "text": "q2"
+                }
+              ]
+            }
+          ],
+          "style": "bullet",
+          "indent": 0,
+          "border": 1
+        },
+        {
+          "type": "rich_text_section",
+          "elements": [
+            {
+              "type": "text",
+              "text": "\n"
+            },
+            {
+              "type": "text",
+              "text": "after"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

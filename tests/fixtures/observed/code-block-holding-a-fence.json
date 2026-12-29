@@ -1,0 +1,33 @@
+{
+  "text": "``````\ninner\n``````\nafter",
+  "blocks": [
+    {
+      "type": "rich_text",
+      "block_id": "Ayyc+W",
+      "elements": [
+        {
+          "type": "rich_text_preformatted",
+          "elements": [
+            {
+              "type": "text",
+              "text": "```\ninner\n```"
+            }
+          ]
+        },
+        {
+          "type": "rich_text_section",
+          "elements": [
+            {
+              "type": "text",
+              "text": "\n"
+            },
+            {
+              "type": "text",
+              "text": "after"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
