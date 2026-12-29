@@ -19,6 +19,7 @@ from slack_as_markdown._convert import (
     _list_markdown,
     _list_start,
     _longest_backticks,
+    _marked_styles,
     _preformatted_markdown,
     _quote_markdown,
     _quoted,
@@ -33,13 +34,12 @@ from slack_as_markdown._convert import (
 URL = "https://example.com/a_b"
 
 # Inline elements: what each reads as, and what it reads as in a code block,
-# where nothing is formatting.
+# where nothing is formatting. Every kind Slack documents for a section is here,
+# with the fields it requires and with the optional ones that say something.
 INLINE: list[tuple[object, str, str]] = [
     (run("hi"), "hi", "hi"),
     (run("2*3*4"), "2*3*4", "2*3*4"),
     (run("a|b"), "a|b", "a|b"),
-    (run("b", bold=True), "**b**", "b"),
-    ({"type": "text", "text": "hi", "style": "not a dict"}, "hi", "hi"),
     ({"type": "text"}, "", ""),
     ({"type": "link", "url": URL, "text": "label"}, f"[label]({URL})", URL),
     (
@@ -74,10 +74,109 @@ INLINE: list[tuple[object, str, str]] = [
     ({"type": "date"}, "", ""),
     ({"type": "color", "value": "#F405B3"}, "#F405B3", "#F405B3"),
     ({"type": "color"}, "", ""),
-    # Kinds not read by name keep the words they carry.
+    (
+        {"type": "date", "timestamp": 1, "fallback": "Aug 28", "url": URL},
+        f"[Aug 28]({URL})",
+        URL,
+    ),
+    ({"type": "canvas_user_mention", "user_id": "U0123"}, "<@U0123>", "<@U0123>"),
+    (
+        {"type": "tag", "text": "In progress", "color": "blue"},
+        "In progress",
+        "In progress",
+    ),
+    (
+        {"type": "citation", "url": URL, "text": "plan", "index": 1, "details": {}},
+        f"[plan]({URL})",
+        URL,
+    ),
+    (
+        {"type": "work_object_mention", "entity_id": "E1", "app_id": "A1"}
+        | {"text": "a task", "url": URL},
+        f"[a task]({URL})",
+        URL,
+    ),
+    ({"type": "attachment_mention", "url": URL}, URL, URL),
+    (
+        {"type": "attachment_mention", "url": URL, "text": "a doc"},
+        f"[a doc]({URL})",
+        URL,
+    ),
+    (
+        {"type": "workflow_mention", "workflow_id": "Wf1", "text": "Run"}
+        | {"function_trigger_id": "Ft1"},
+        "Run",
+        "Run",
+    ),
+    (
+        {"type": "workflow_mention", "workflow_id": "Wf1", "text": "Run"}
+        | {"function_trigger_id": "Ft1", "url": URL},
+        f"[Run]({URL})",
+        URL,
+    ),
+    # The title of a canvas says more than its label.
+    ({"type": "canvas", "file_id": "F1", "label": "a plan"}, "a plan", "a plan"),
+    (
+        {"type": "canvas", "file_id": "F1", "label": "a plan", "text": "Launch"}
+        | {"url": URL},
+        f"[Launch]({URL})",
+        URL,
+    ),
+    # Without words or a URL, the IDs are all there is to say.
+    *(
+        (element, shown, shown)
+        for element, shown in (
+            ({"type": "canvas", "file_id": "F1"}, "[canvas: F1]"),
+            ({"type": "file", "file_id": "F1"}, "[file: F1]"),
+            ({"type": "list_record", "file_id": "F1"}, "[list record: F1]"),
+            (
+                {"type": "list_record", "file_id": "F1", "record_id": "Rec1"},
+                "[list record: F1 Rec1]",
+            ),
+            (
+                {"type": "message_mention", "channel_id": "C1", "message_ts": "1.2"},
+                "[message: C1 1.2]",
+            ),
+            (
+                {"type": "canvas_message_unfurl", "root_message_channel": "C1"}
+                | {"root_message_ts": "1.2"},
+                "[message: C1 1.2]",
+            ),
+            ({"type": "team", "team_id": "T0123"}, "[team: T0123]"),
+            (
+                {"type": "salesforce_data_field", "salesforce_record_id": "001A"},
+                "[Salesforce field: 001A]",
+            ),
+            (
+                {"type": "salesforce_data_field", "salesforce_record_id": "001A"}
+                | {
+                    "salesforce_field_label": "Stage",
+                    "salesforce_field_api_name": "StageName",
+                },
+                "[Salesforce field: Stage StageName 001A]",
+            ),
+        )
+    ),
+    # Those with a title, a URL or both are read through them instead.
+    *(
+        ({"type": kind} | ids | holding(text=text, url=url), shown, code)
+        for kind, ids in (
+            ("file", {"file_id": "F1"}),
+            ("canvas", {"file_id": "F1"}),
+            ("list_record", {"file_id": "F1", "record_id": "Rec1"}),
+            ("message_mention", {"channel_id": "C1", "message_ts": "1.2"}),
+        )
+        for text, url, shown, code in (
+            ("a title", None, "a title", "a title"),
+            (None, URL, URL, URL),
+            ("a title", URL, f"[a title]({URL})", URL),
+        )
+    ),
+    # A kind Slack adds later keeps the words or the URL it carries.
     ({"type": "sticker", "text": "a sticker"}, "a sticker", "a sticker"),
     ({"type": "poll", "fallback": "a poll"}, "a poll", "a poll"),
-    ({"type": "team", "team_id": "T0123"}, "", ""),
+    ({"type": "sticker", "url": URL}, URL, URL),
+    ({"type": "sticker", "sticker_id": "St1"}, "", ""),
     ("not an element", "", ""),
 ]
 
@@ -98,6 +197,71 @@ def test_inline_elements_are_read_one_after_another():
         assert _inline_markdown(elements, as_markdown=False) == code, elements
     for elements in (None, "x", {}):
         assert _inline_markdown(elements) == ""
+
+
+# Every kind that can be styled where it has no URL, and what it reads as.
+STYLED_KINDS = [
+    (run("words"), "words"),
+    ({"type": "user", "user_id": "U1"}, "<@U1>"),
+    ({"type": "canvas_user_mention", "user_id": "U1"}, "<@U1>"),
+    ({"type": "channel", "channel_id": "C1"}, "<#C1>"),
+    ({"type": "usergroup", "usergroup_id": "S1"}, "<!subteam^S1>"),
+    ({"type": "broadcast", "range": "channel"}, "<!channel>"),
+    ({"type": "emoji", "name": "partyparrot"}, ":partyparrot:"),
+    ({"type": "emoji", "name": "tada", "unicode": "1f389"}, "🎉"),
+    ({"type": "date", "timestamp": 1, "fallback": "Aug 28"}, "Aug 28"),
+    ({"type": "color", "value": "#F405B3"}, "#F405B3"),
+    ({"type": "tag", "text": "done"}, "done"),
+    ({"type": "team", "team_id": "T1"}, "[team: T1]"),
+]
+# Styles as Slack documents them, and the markers each is written with.
+STYLES: list[tuple[object, str, str]] = [
+    ({"bold": True}, "**", "**"),
+    ({"italic": True}, "*", "*"),
+    ({"strike": True, "bold": False}, "~~", "~~"),
+    ({"bold": True, "italic": True, "underline": True}, "***", "***"),
+    # Markdown has no marker for these.
+    ({"underline": True, "highlight": True, "client_highlight": True}, "", ""),
+    ({"unlink": True}, "", ""),
+    ({}, "", ""),
+    (None, "", ""),
+    ("not a dict", "", ""),
+]
+
+
+def test_a_style_goes_around_an_element_of_any_kind():
+    for (element, shown), (style, opening, closing) in product(STYLED_KINDS, STYLES):
+        styled = element | holding(style=style)
+        assert _inline_markdown([styled]) == f"{opening}{shown}{closing}", styled
+        assert _inline_markdown([styled], as_markdown=False) == shown, styled
+
+
+def test_a_styled_sentence_is_marked_once_however_slack_splits_it():
+    pieces = [(run("Ask "), "Ask "), (run(": now"), ": now"), *STYLED_KINDS[1:6]]
+    for chosen, (style, opening, closing) in product(sequences(pieces, 3), STYLES):
+        if not chosen:
+            continue
+        elements = [element | holding(style=style) for element, _ in chosen]
+        said = "".join(shown for _, shown in chosen)
+        words = said.rstrip()
+        expected = f"{opening}{words}{closing}{said[len(words) :]}"
+        assert _inline_markdown(elements) == expected, elements
+        # What is written plainly next to it stays outside the markers.
+        around = [run("a "), *elements, run(" z")]
+        assert _inline_markdown(around) == f"a {expected} z", elements
+
+
+def test_the_styles_around_an_element_are_those_markdown_can_write():
+    names = ("bold", "italic", "strike", "code", "underline", "unlink")
+    for values in product((None, False, True), repeat=len(names)):
+        style = holding(**dict(zip(names, values, strict=True)))
+        written = {name for name in names[:4] if style.get(name)}
+        found = _marked_styles({"type": "text", "style": style})
+        assert found == dict.fromkeys(written, True), style
+        # The label of a link carries the styles itself.
+        assert _marked_styles({"type": "link", "url": URL, "style": style}) == {}
+    for style in (None, "not a dict"):
+        assert _marked_styles(holding(type="text", style=style)) == {}
 
 
 def test_styles_wrap_the_words_and_not_the_spaces_around_them():
