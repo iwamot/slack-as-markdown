@@ -14,6 +14,7 @@ from slack_as_markdown._convert import (
     _fenced,
     _inline_element,
     _inline_markdown,
+    _line_break,
     _link_markdown,
     _list_markdown,
     _list_start,
@@ -24,7 +25,6 @@ from slack_as_markdown._convert import (
     _reference,
     _rich_header_markdown,
     _rich_text_markdown,
-    _start_line,
     _styled,
     _unknown_element_markdown,
     _with_prefix,
@@ -572,6 +572,25 @@ def test_lists_nest_and_count_on_after_what_is_nested_in_them():
         check_list_run(elements)
 
 
+def test_a_list_counts_from_one_after_anything_but_a_list():
+    def ordered(item: str) -> dict:
+        return {
+            "type": "rich_text_list",
+            "style": "ordered",
+            "elements": [section(run(item))],
+        }
+
+    for element, _ in (*OWN_LINES, *PARAGRAPHS):
+        if isinstance(element, dict) and element.get("type") != "rich_text_list":
+            shown = _rich_text_markdown([ordered("one"), element, ordered("two")])
+            assert shown.startswith("1. one\n"), element
+            assert shown.endswith("\n1. two\n"), element
+    # What is no element at all is not there to end the list.
+    assert _rich_text_markdown([ordered("one"), None, ordered("two")]) == (
+        "1. one\n2. two\n"
+    )
+
+
 def test_an_item_of_a_checklist_opens_with_its_box():
     boxes = [(True, "[x] "), (False, "[ ] "), (None, ""), ("true", ""), (1, "")]
     for checked, box in boxes:
@@ -583,9 +602,9 @@ def test_an_item_of_a_checklist_opens_with_its_box():
             section(run(f"item {at}\nmore")) | holding(checked=checked)
             for at, checked in enumerate(states)
         ]
-        shown = _list_markdown({"style": style, "elements": items}, {})
+        shown, _ = _list_markdown({"style": style, "elements": items}, {})
         # The box is all that a list like this one without boxes lacks.
-        plain = _list_markdown(
+        plain, _ = _list_markdown(
             {"style": style, "elements": [item | {"checked": None} for item in items]},
             {},
         )
@@ -630,7 +649,7 @@ def test_a_list_counts_from_its_start_or_on_from_its_level_and_forgets_the_deepe
         items = [section(run(f"item {at}")) for at in range(size)]
         element = holding(style=style, indent=indent, start=start, elements=items)
 
-        shown = _list_markdown(element, numbering)
+        shown, below = _list_markdown(element, numbering)
 
         # The number before its first item's.
         ahead = 0
@@ -644,23 +663,21 @@ def test_a_list_counts_from_its_start_or_on_from_its_level_and_forgets_the_deepe
             + f"item {at}"
             for at in range(size)
         ]
-        assert numbering == {
+        assert numbering == before
+        assert below == {
             **{at: level for at, level in before.items() if at < indent},
             indent: (style, ahead + size),
         }
 
 
-def test_a_line_is_started_once_where_the_last_words_left_one_open():
-    for parts in sequences(["a", "b\n", "\n", "c\nd", ""], 4):
+def test_a_line_is_broken_only_where_the_last_words_left_one_open():
+    for parts in sequences(["a", "b\n", "\n", "c\nd", " "], 3):
         written = "".join(parts)
-        started = list(parts)
-        _start_line(started)
-        assert started[: len(parts)] == list(parts)
-        ended = not written or written.endswith("\n")
-        assert "".join(started) == (written if ended else f"{written}\n")
-        again = list(started)
-        _start_line(again)
-        assert again == started
+        broken = written + _line_break(written)
+        # The next words start a line, with no blank one put above them.
+        *above, line = f"{broken}next".split("\n")
+        assert line == "next", parts
+        assert above == written.splitlines(), parts
 
 
 def test_the_lines_of_an_item_start_in_one_column():

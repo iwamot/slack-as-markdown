@@ -76,9 +76,7 @@ def blocks_as_markdown(blocks: object) -> str:
         str: The message as Markdown, blocks separated by a blank line;
             empty when nothing in it carries text.
     """
-    if not isinstance(blocks, list):
-        return ""
-    rendered = (_block_markdown(block) for block in blocks)
+    rendered = (_block_markdown(block) for block in _dicts(blocks))
     return "\n\n".join(text for text in (part.strip("\n") for part in rendered) if text)
 
 
@@ -151,10 +149,10 @@ def _unknown_block_markdown(block: dict) -> str:
     Returns:
         str: The block's text objects, empty when it holds none.
     """
-    texts = [_text_object_markdown(block.get("text"))]
-    elements = block.get("elements")
-    if isinstance(elements, list):
-        texts.extend(_text_object_markdown(element) for element in elements)
+    texts = [
+        _text_object_markdown(text)
+        for text in (block.get("text"), *_dicts(block.get("elements")))
+    ]
     return "\n".join(text for text in texts if text)
 
 
@@ -175,7 +173,20 @@ def _header_markdown(block: dict) -> str:
     title = text.get("text") if isinstance(text, dict) else None
     if not isinstance(title, str) or not title:
         return ""
-    level = block.get("level")
+    return _heading(title, block.get("level"))
+
+
+def _heading(title: str, level: object) -> str:
+    """
+    Write a title as an ATX heading.
+
+    Args:
+        title (str): The heading's text.
+        level (object): What Slack gives as the heading's level.
+
+    Returns:
+        str: The heading, at the top level where Markdown has no such level.
+    """
     if not isinstance(level, int) or not 1 <= level <= _MAX_HEADING_LEVEL:
         level = 1
     return f"{'#' * level} {title}"
@@ -197,9 +208,7 @@ def _context_markdown(elements: object) -> str:
         str: The elements' text as one bracketed line, empty when none of
             them carries any.
     """
-    if not isinstance(elements, list):
-        return ""
-    texts = [_text_object_markdown(element) for element in elements]
+    texts = [_text_object_markdown(element) for element in _dicts(elements)]
     shown = " ".join(text for text in texts if text)
     return f"[context: {shown}]" if shown else ""
 
@@ -324,13 +333,9 @@ def _actions_markdown(elements: object) -> str:
     Returns:
         str: The widgets as bracketed notes, empty when none names itself.
     """
-    if not isinstance(elements, list):
-        return ""
     buttons: list[str] = []
     others: list[str] = []
-    for element in elements:
-        if not isinstance(element, dict):
-            continue
+    for element in _dicts(elements):
         if element.get("type") == "button":
             label = _widget_label(element)
             if label:
@@ -426,9 +431,7 @@ def _tasks_markdown(tasks: object) -> str:
     Returns:
         str: One task per line, an unfinished or failed one saying so.
     """
-    if not isinstance(tasks, list):
-        return ""
-    lines = (_task_markdown(task) for task in tasks)
+    lines = (_task_markdown(task) for task in _dicts(tasks))
     return "\n".join(line for line in lines if line)
 
 
@@ -468,11 +471,11 @@ def _section_markdown(block: dict) -> str:
         str: The block's text, its fields on lines of their own, and the
             widget it hangs on the right; empty when it carries none.
     """
-    texts = [_text_object_markdown(block.get("text"))]
-    fields = block.get("fields")
-    if isinstance(fields, list):
-        texts.extend(_text_object_markdown(field) for field in fields)
-    texts.append(_widget_markdown(block.get("accessory")))
+    texts = [
+        _text_object_markdown(block.get("text")),
+        *(_text_object_markdown(field) for field in _dicts(block.get("fields"))),
+        _widget_markdown(block.get("accessory")),
+    ]
     return "\n".join(text for text in texts if text)
 
 
@@ -635,43 +638,36 @@ def _rich_text_markdown(elements: object) -> str:
     Returns:
         str: The elements' Markdown.
     """
-    if not isinstance(elements, list):
-        return ""
-    parts: list[str] = []
+    written = ""
     numbering: dict[int, tuple[str, int]] = {}
-    for element in elements:
-        if not isinstance(element, dict):
-            continue
+    for element in _dicts(elements):
         kind = element.get("type")
         if kind == "rich_text_list":
-            _start_line(parts)
-            parts.append(_bordered(element, _list_markdown(element, numbering)))
+            shown, numbering = _list_markdown(element, numbering)
+            written += _line_break(written) + _bordered(element, shown)
             continue
         # Anything else ends the run, so the next list starts counting again.
-        numbering.clear()
+        numbering = {}
+        if kind == "rich_text_section":
+            written += _inline_markdown(element.get("elements"))
+            continue
+        written += _line_break(written)
         match kind:
-            case "rich_text_section":
-                parts.append(_inline_markdown(element.get("elements")))
             case "rich_text_quote":
-                _start_line(parts)
-                parts.append(_quote_markdown(element.get("elements")))
+                written += _quote_markdown(element.get("elements"))
             case "rich_text_preformatted":
-                _start_line(parts)
-                parts.append(_bordered(element, _preformatted_markdown(element)))
+                written += _bordered(element, _preformatted_markdown(element))
             case "rich_text_header":
-                _start_line(parts)
-                parts.append(_rich_header_markdown(element))
+                written += _rich_header_markdown(element)
             case "rich_text_divider":
                 # A rule right under a paragraph line would read as that
                 # line's heading underline, so it gets a blank line above.
-                _start_line(parts)
-                if any(parts) and not "".join(parts).endswith("\n\n"):
-                    parts.append("\n")
-                parts.append("---\n")
+                if written and not written.endswith("\n\n"):
+                    written += "\n"
+                written += "---\n"
             case _:
-                _start_line(parts)
-                parts.append(_unknown_element_markdown(element))
-    return "".join(parts)
+                written += _unknown_element_markdown(element)
+    return written
 
 
 def _rich_header_markdown(element: dict) -> str:
@@ -692,10 +688,7 @@ def _rich_header_markdown(element: dict) -> str:
     title = _inline_markdown(element.get("elements")).strip()
     if not title:
         return ""
-    level = element.get("level")
-    if not isinstance(level, int) or not 1 <= level <= _MAX_HEADING_LEVEL:
-        level = 1
-    return f"{'#' * level} {title}\n"
+    return f"{_heading(title, element.get('level'))}\n"
 
 
 def _unknown_element_markdown(element: dict) -> str:
@@ -718,22 +711,22 @@ def _unknown_element_markdown(element: dict) -> str:
     return f"{text}\n" if text else ""
 
 
-def _start_line(parts: list[str]) -> None:
+def _line_break(written: str) -> str:
     """
-    Break the line, where what has been written has not broken it already.
+    Say what puts the next element on a line of its own.
 
     Args:
-        parts (list[str]): The block's Markdown so far, extended with a
-            newline where the next element needs a line of its own.
+        written (str): The block's Markdown so far.
+
+    Returns:
+        str: A newline, or nothing where a line starts already.
     """
-    for part in reversed(parts):
-        if part:
-            if not part.endswith("\n"):
-                parts.append("\n")
-            return
+    return "\n" if written and not written.endswith("\n") else ""
 
 
-def _list_markdown(element: dict, numbering: dict[int, tuple[str, int]]) -> str:
+def _list_markdown(
+    element: dict, numbering: dict[int, tuple[str, int]]
+) -> tuple[str, dict[int, tuple[str, int]]]:
     """
     Read one list element as its items' lines.
 
@@ -744,12 +737,13 @@ def _list_markdown(element: dict, numbering: dict[int, tuple[str, int]]) -> str:
     Args:
         element (dict): A `rich_text_list` element.
         numbering (dict[int, tuple[str, int]]): The style and last number
-            reached at each indent level, read and extended here. Levels
-            deeper than this element's are forgotten, so a nested list
-            that comes back later starts from one again.
+            reached at each indent level by the lists above this one.
 
     Returns:
-        str: One line per item, each ending in a newline.
+        tuple[str, dict[int, tuple[str, int]]]: One line per item, each
+            ending in a newline, and the numbering for the list below.
+            Levels deeper than this element's are left out of it, so a
+            nested list that comes back later starts from one again.
     """
     indent = element.get("indent")
     if not isinstance(indent, int) or indent < 0:
@@ -757,26 +751,24 @@ def _list_markdown(element: dict, numbering: dict[int, tuple[str, int]]) -> str:
     style = element.get("style")
     if style != "ordered":
         style = "bullet"
-    for deeper in [level for level in numbering if level > indent]:
-        del numbering[deeper]
     start = _list_start(element)
     if start is not None:
         number = start - 1
     else:
         reached = numbering.get(indent)
         number = reached[1] if reached is not None and reached[0] == style else 0
-    items = element.get("elements")
     lines: list[str] = []
-    for item in items if isinstance(items, list) else []:
-        if not isinstance(item, dict):
-            continue
+    for item in _dicts(element.get("elements")):
         number += 1
         marker = f"{number}. " if style == "ordered" else "- "
         prefix = f"{_LIST_INDENT * indent}{marker}"
         body = _inline_markdown(item.get("elements")).strip("\n")
         lines.append(_with_prefix(prefix, f"{_checkbox(item)}{body}"))
-    numbering[indent] = (style, number)
-    return "".join(f"{line}\n" for line in lines)
+    shallower = {at: level for at, level in numbering.items() if at < indent}
+    return (
+        "".join(f"{line}\n" for line in lines),
+        {**shallower, indent: (style, number)},
+    )
 
 
 def _checkbox(item: dict) -> str:
@@ -1111,12 +1103,9 @@ def _inline_markdown(elements: object, *, as_markdown: bool = True) -> str:
     Returns:
         str: The run's text.
     """
-    if not isinstance(elements, list):
-        return ""
     return "".join(
         _inline_element(element, as_markdown=as_markdown)
-        for element in elements
-        if isinstance(element, dict)
+        for element in _dicts(elements)
     )
 
 
@@ -1320,9 +1309,7 @@ def attachments_as_markdown(attachments: object) -> str:
     Returns:
         str: The attachments as Markdown, each separated by a blank line.
     """
-    if not isinstance(attachments, list):
-        return ""
-    rendered = (_attachment_markdown(a) for a in attachments if isinstance(a, dict))
+    rendered = (_attachment_markdown(each) for each in _dicts(attachments))
     return "\n\n".join(text for text in rendered if text)
 
 
@@ -1382,9 +1369,8 @@ def _attachment_blocks(attachment: dict) -> list:
     if isinstance(blocks, list) and blocks:
         return blocks
     found: list = []
-    shared = attachment.get("message_blocks")
-    for entry in shared if isinstance(shared, list) else []:
-        message = entry.get("message") if isinstance(entry, dict) else None
+    for entry in _dicts(attachment.get("message_blocks")):
+        message = entry.get("message")
         inner = message.get("blocks") if isinstance(message, dict) else None
         found.extend(inner if isinstance(inner, list) else [])
     return found
@@ -1431,12 +1417,8 @@ def _attachment_fields_markdown(fields: object) -> str:
     Returns:
         str: One field per paragraph, its title above its value.
     """
-    if not isinstance(fields, list):
-        return ""
     rendered = []
-    for field in fields:
-        if not isinstance(field, dict):
-            continue
+    for field in _dicts(fields):
         lines = [
             _attachment_string(field, "title"),
             _attachment_string(field, "value"),
