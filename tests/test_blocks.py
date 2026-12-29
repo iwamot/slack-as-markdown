@@ -29,6 +29,7 @@ from slack_as_markdown._convert import (
     _data_table_markdown,
     _dicts,
     _header_markdown,
+    _heading,
     _image_markdown,
     _input_markdown,
     _layout_markdown,
@@ -448,6 +449,11 @@ def test_a_card_is_read_from_the_top_down():
                 "[buttons: Publish]" if buttons else "",
             ]
         ), block
+
+
+def test_a_heading_is_marked_by_as_many_signs_as_its_level():
+    for title, (level, depth) in product(("Title", "# of runs"), HEADING_LEVELS):
+        assert _heading(title, level) == f"{'#' * depth} {title}"
 
 
 def test_a_header_is_written_at_its_level_or_at_the_top_one():
