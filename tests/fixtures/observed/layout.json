@@ -1,0 +1,64 @@
+{
+  "text": "test",
+  "blocks": [
+    {
+      "type": "layout",
+      "block_id": "B8QRQ",
+      "label": "Deal summary",
+      "is_label_visible": true,
+      "grid_lines": "none",
+      "rows": [
+        {
+          "items": [
+            {
+              "block": {
+                "type": "section",
+                "block_id": "PoCM2",
+                "text": {
+                  "type": "mrkdwn",
+                  "text": "*Stage*: Negotiation",
+                  "verbatim": false
+                }
+              },
+              "width": "wide"
+            },
+            {
+              "block": {
+                "type": "section",
+                "block_id": "dcvl+",
+                "text": {
+                  "type": "mrkdwn",
+                  "text": "Amount: $125",
+                  "verbatim": false
+                }
+              },
+              "width": "standard"
+            }
+          ]
+        },
+        {
+          "items": [
+            {
+              "block": {
+                "type": "divider",
+                "block_id": "SQIkK"
+              },
+              "width": "standard"
+            }
+          ]
+        }
+      ],
+      "fallback": [
+        {
+          "type": "section",
+          "block_id": "Gf9ku",
+          "text": {
+            "type": "mrkdwn",
+            "text": "Deal in short",
+            "verbatim": false
+          }
+        }
+      ]
+    }
+  ]
+}

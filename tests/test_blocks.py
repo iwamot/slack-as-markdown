@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from itertools import product
+from itertools import permutations, product
 
 from shapes import (
     FEW_TEXTS,
@@ -23,13 +23,18 @@ from slack_as_markdown._convert import (
     _block_markdown,
     _card_markdown,
     _cell_markdown,
+    _chart_markdown,
     _container_markdown,
     _context_markdown,
     _data_table_markdown,
+    _dicts,
     _header_markdown,
     _image_markdown,
     _input_markdown,
+    _layout_markdown,
     _section_markdown,
+    _segments_markdown,
+    _series_markdown,
     _table_markdown,
     _task_markdown,
     _tasks_markdown,
@@ -318,6 +323,112 @@ def test_a_container_is_its_heading_above_its_blocks():
         ), block
 
 
+def test_a_layout_is_read_row_by_row_under_the_label_it_shows():
+    items: list[tuple[object, str]] = [
+        ({"block": {"type": "section", "text": mrkdwn("*in*")}}, "**in**"),
+        ({"block": {"type": "divider"}, "width": "wide"}, "---"),
+        ({"block": rich()}, ""),
+        ({}, ""),
+        ("not an item", ""),
+    ]
+    rows = [[], *([item] for item in items), items, items[:2][::-1]]
+    fallbacks = [
+        (None, ""),
+        ([], ""),
+        ([{"type": "section", "text": plain("in short")}], "in short"),
+    ]
+    labels = [("A *b*", "**A *b***"), ("", ""), (None, ""), (1, "")]
+    for grid, (fallback, short), (label, title), visible in product(
+        sequences(rows, 2), fallbacks, labels, (True, False, None)
+    ):
+        block = holding(
+            type="layout",
+            label=label,
+            is_label_visible=visible,
+            rows=[{"items": [item for item, _ in row]} for row in grid],
+            fallback=fallback,
+        )
+        held = paragraphs(shown for row in grid for _, shown in row)
+        assert _layout_markdown(block) == paragraphs(
+            [title if visible else "", held or short]
+        ), block
+    for grid in (None, "x", ["not a row"], [{}], [{"items": "x"}]):
+        assert _layout_markdown({"type": "layout", "rows": grid}) == ""
+
+
+def test_only_the_objects_of_a_list_are_picked_out():
+    for values in sequences([{}, {"a": 1}, "x", None, []], 3):
+        picked = _dicts(list(values))
+        assert picked == [value for value in values if isinstance(value, dict)]
+    for value in (None, "x", {"a": 1}):
+        assert _dicts(value) == []
+
+
+SEGMENTS = [
+    ({"label": "Kit Kat", "value": 45}, "- Kit Kat: 45"),
+    ({"label": "Twix", "value": 0.5}, "- Twix: 0.5"),
+]
+
+
+def test_a_pie_is_a_list_of_its_segments():
+    for chosen in sequences(SEGMENTS, 3):
+        shown = lines(line for _, line in chosen)
+        assert _segments_markdown([segment for segment, _ in chosen]) == shown
+    assert _segments_markdown(None) == ""
+
+
+def test_each_point_of_a_series_stands_in_the_row_of_its_category():
+    values = {
+        ("p50", "Mon"): 10,
+        ("p50", "Tue"): -2.5,
+        ("p|99", "Mon"): 0,
+        ("p|99", "Tue"): 7,
+    }
+    escaped = {"p50": "p50", "p|99": "p\\|99"}
+    orders = list(permutations(["Mon", "Tue"]))
+    for names, categories, order, x_label in product(
+        [["p50"], ["p|99", "p50"]], orders, orders, ("Day", None)
+    ):
+        series = [
+            {"name": n, "data": [{"label": c, "value": values[n, c]} for c in order]}
+            for n in names
+        ]
+        table = [
+            [x_label or "", *(escaped[n] for n in names)],
+            ["---"] * (len(names) + 1),
+            *([c, *(str(values[n, c]) for n in names)] for c in categories),
+        ]
+        axis = holding(categories=list(categories), x_label=x_label)
+        assert _series_markdown(series, axis) == lines(
+            f"| {' | '.join(row)} |" for row in table
+        )
+        assert _series_markdown(series, {}) == ""
+    assert _series_markdown(None, {"categories": ["Mon"]}) == ""
+
+
+def test_a_chart_is_what_it_is_called_above_its_numbers():
+    series = [{"name": "p50", "data": [{"label": "Mon", "value": 10}]}]
+    table = "|  | p50 |\n| --- | --- |\n| Mon | 10 |"
+    for kind, title, y_label in product(
+        ("bar", "area", "line", "pie"), ("My *t*", None), ("ms", None)
+    ):
+        axis = holding(categories=["Mon"], y_label=y_label)
+        pie = kind == "pie"
+        held = (
+            {"segments": [SEGMENTS[0][0]]}
+            if pie
+            else {"series": series, "axis_config": axis}
+        )
+        name = f"[{kind} chart: {title}]" if title else f"[{kind} chart]"
+        unit = f"[y-axis: {y_label}]" if y_label and not pie else ""
+        block = holding(title=title, chart={"type": kind, **held})
+        assert _chart_markdown(block) == paragraphs(
+            [lines([name, unit]), SEGMENTS[0][1] if pie else table]
+        ), block
+    for chart in (None, "x", {}, {"type": "pie", "segments": []}, {"type": "bar"}):
+        assert _chart_markdown(holding(title="My", chart=chart)) == ""
+
+
 def test_a_card_is_read_from_the_top_down():
     heroes = [
         (None, ""),
@@ -379,6 +490,14 @@ BLOCKS: list[tuple[object, str]] = [
     ({"type": "image", "alt_text": "the receipt"}, "[image: the receipt]"),
     ({"type": "video"}, "[video: video]"),
     ({"type": "container", "title": plain("Build")}, "Build"),
+    ({"type": "layout", "label": "Grid", "is_label_visible": True}, "**Grid**"),
+    (
+        {
+            "type": "data_visualization",
+            "chart": {"type": "pie", "segments": [{"label": "a", "value": 1}]},
+        },
+        "[pie chart]\n\n- a: 1",
+    ),
     (CARD, "First"),
     ({"type": "carousel", "elements": [CARD, CARD]}, "First\n\nFirst"),
     ({"type": "callout", "text": plain("new")}, "new"),

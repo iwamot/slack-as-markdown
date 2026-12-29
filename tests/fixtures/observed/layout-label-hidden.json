@@ -1,0 +1,31 @@
+{
+  "text": "test",
+  "blocks": [
+    {
+      "type": "layout",
+      "block_id": "MkefX",
+      "label": "Not drawn",
+      "is_label_visible": false,
+      "grid_lines": "none",
+      "rows": [
+        {
+          "items": [
+            {
+              "block": {
+                "type": "section",
+                "block_id": "ycR+5",
+                "text": {
+                  "type": "mrkdwn",
+                  "text": "only",
+                  "verbatim": false
+                }
+              },
+              "width": "standard"
+            }
+          ]
+        }
+      ],
+      "fallback": []
+    }
+  ]
+}
