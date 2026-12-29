@@ -1,0 +1,23 @@
+{
+  "text": "test",
+  "blocks": [
+    {
+      "type": "data_visualization",
+      "block_id": "yDO4v",
+      "title": "Candy",
+      "chart": {
+        "type": "pie",
+        "segments": [
+          {
+            "label": "Kit Kat",
+            "value": 45
+          },
+          {
+            "label": "Twix",
+            "value": 27.5
+          }
+        ]
+      }
+    }
+  ]
+}

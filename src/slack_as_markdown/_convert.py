@@ -13,7 +13,8 @@ from Slack's Markdown renderer, `markdown`, `section` and `context` from
 what apps post — the last as the aside Slack draws it as — `image` and
 `video` for what they show, `divider` for the
 rule it draws, and `plan` (or the `task_card` Slack drew before it) for
-the tools a reply used and how each of them ended. `container`, `card` and
+the tools a reply used and how each of them ended. `data_visualization` is
+read for the numbers its chart draws. `container`, `layout`, `card` and
 `carousel` hold other things to read, and are read for those. The widgets
 are read as well — the buttons a message offers and the field it asks to be
 typed in — since a widget still drawn is one still waiting to be used; a widget
@@ -98,6 +99,8 @@ def _block_markdown(block: object) -> str:
             return _table_markdown(block.get("rows"))
         case "data_table":
             return _data_table_markdown(block)
+        case "data_visualization":
+            return _chart_markdown(block)
         case "divider":
             return "---"
         case "markdown":
@@ -121,6 +124,8 @@ def _block_markdown(block: object) -> str:
             return _task_markdown(block)
         case "container":
             return _container_markdown(block)
+        case "layout":
+            return _layout_markdown(block)
         case "card":
             return _card_markdown(block)
         case "carousel":
@@ -490,6 +495,50 @@ def _container_markdown(block: dict) -> str:
         blocks_as_markdown(block.get("child_blocks")),
     ]
     return "\n\n".join(part for part in parts if part)
+
+
+def _layout_markdown(block: dict) -> str:
+    """
+    Read a layout block as the blocks in its grid, row by row.
+
+    The label is drawn only where the sender asked for it. The `fallback`
+    says the same again for clients that cannot draw the grid, so it is
+    read only where the grid says nothing.
+
+    Args:
+        block (dict): A layout block.
+
+    Returns:
+        str: The label and the blocks, empty when neither carries text.
+    """
+    items = [
+        item for row in _dicts(block.get("rows")) for item in _dicts(row.get("items"))
+    ]
+    held = blocks_as_markdown([item.get("block") for item in items])
+    label = block.get("label")
+    shown = block.get("is_label_visible") is True and isinstance(label, str) and label
+    parts = [
+        f"**{label}**" if shown else "",
+        held or blocks_as_markdown(block.get("fallback")),
+    ]
+    return "\n\n".join(part for part in parts if part)
+
+
+def _dicts(value: object) -> list[dict]:
+    """
+    Pick the objects out of a list.
+
+    Args:
+        value (object): What should be a list of objects.
+
+    Returns:
+        list[dict]: The objects in it, none when it is not a list.
+    """
+    return (
+        [each for each in value if isinstance(each, dict)]
+        if isinstance(value, list)
+        else []
+    )
 
 
 def _card_markdown(block: dict) -> str:
@@ -940,6 +989,82 @@ def _data_table_markdown(block: dict) -> str:
     title = f"**{caption}**" if isinstance(caption, str) and caption else ""
     table = _table_markdown(block.get("rows"))
     return "\n\n".join(part for part in (title, table) if part)
+
+
+def _chart_markdown(block: dict) -> str:
+    """
+    Read a data visualization block as the numbers its chart draws.
+
+    Args:
+        block (dict): A data visualization block.
+
+    Returns:
+        str: What the chart is, above a list of a pie's segments or a table
+            of the series of any other chart; empty when it has no numbers.
+    """
+    chart = block.get("chart")
+    if not isinstance(chart, dict):
+        return ""
+    axis = chart.get("axis_config")
+    axis = axis if isinstance(axis, dict) else {}
+    numbers = _segments_markdown(chart.get("segments")) or _series_markdown(
+        chart.get("series"), axis
+    )
+    if not numbers:
+        return ""
+    title, y_label = block.get("title"), axis.get("y_label")
+    kind = f"{chart.get('type')} chart"
+    heading = [
+        f"[{kind}: {title}]" if title else f"[{kind}]",
+        f"[y-axis: {y_label}]" if y_label else "",
+    ]
+    return "\n\n".join(["\n".join(line for line in heading if line), numbers])
+
+
+def _segments_markdown(segments: object) -> str:
+    """
+    Read the segments of a pie chart as a list.
+
+    Args:
+        segments (object): A pie chart's `segments`.
+
+    Returns:
+        str: Each segment's label and value, empty when there is none.
+    """
+    return "\n".join(f"- {s.get('label')}: {s.get('value')}" for s in _dicts(segments))
+
+
+def _series_markdown(series: object, axis: dict) -> str:
+    """
+    Read the series of a chart as a table, one row for each category.
+
+    A point belongs to the category it names, wherever it stands in its
+    series.
+
+    Args:
+        series (object): A bar, area or line chart's `series`.
+        axis (dict): The chart's `axis_config`.
+
+    Returns:
+        str: The table, empty when there is no series.
+    """
+    named = [
+        (s.get("name"), {p.get("label"): p.get("value") for p in _dicts(s.get("data"))})
+        for s in _dicts(series)
+    ]
+    categories = axis.get("categories")
+    if not named or not isinstance(categories, list):
+        return ""
+    rows = [
+        [axis.get("x_label", ""), *(name for name, _ in named)],
+        *(
+            [each, *(points.get(each, "") for _, points in named)]
+            for each in categories
+        ),
+    ]
+    return _table_markdown(
+        [[{"type": "raw_text", "text": str(cell)} for cell in row] for row in rows]
+    )
 
 
 def _cell_markdown(cell: object) -> str:

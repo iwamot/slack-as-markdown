@@ -2,7 +2,8 @@
 
 Each fixture is a message posted to a test workspace on 2026-11-28, on
 2026-08-28 for `every-markdown-syntax.json`, or on 2026-12-29 for the quoted
-ones, those of code holding backticks, the checklist and the date, and read back with its IDs and URLs
+ones, those of code holding backticks, the checklist, the date, the charts and
+the layouts, and read back with its IDs and URLs
 replaced. A heading written in Slack's composer arrives inside `rich_text`,
 where one posted as Markdown through the API arrives as a `header` block,
 so both are here.
@@ -121,6 +122,17 @@ EXPECTED = {
     "checklist.json": "- [ ] a\n- [x] ~~b~~",
     # A date sent with no words of its own to stand in for it.
     "date-without-fallback.json": "Posted 2024-07-11 15:03:32 UTC ok",
+    # Charts. A point of the second line stands out of the order of the axis.
+    "pie-chart.json": "[pie chart: Candy]\n\n- Kit Kat: 45\n- Twix: 27.5",
+    "line-chart.json": (
+        "[line chart: Latency]\n[y-axis: Latency (ms)]\n\n"
+        "| Day | p50 | p99 |\n| --- | --- | --- |\n| Mon | 10 | 80 |\n| Tue | 12.5 | -1 |"
+    ),
+    # Grids, one with its label drawn and a fallback for older clients.
+    "layout.json": (
+        "**Deal summary**\n\n**Stage**: Negotiation\n\nAmount: $125\n\n---"
+    ),
+    "layout-label-hidden.json": "only",
     # Code that holds the characters code is written between.
     "code-block-holding-a-fence.json": "````\n```\ninner\n```\n````\n\nafter",
     "code-holding-a-backtick.json": "use ``a`b`` now",
