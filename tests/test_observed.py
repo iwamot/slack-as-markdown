@@ -2,7 +2,7 @@
 
 Each fixture is a message posted to a test workspace on 2026-11-28, on
 2026-08-28 for `every-markdown-syntax.json`, or on 2026-12-29 for the quoted
-ones and those of code holding backticks, and read back with its IDs and URLs
+ones, those of code holding backticks, the checklist and the date, and read back with its IDs and URLs
 replaced. A heading written in Slack's composer arrives inside `rich_text`,
 where one posted as Markdown through the API arrives as a `header` block,
 so both are here.
@@ -117,6 +117,10 @@ EXPECTED = {
     # A list and a code block written inside a quote.
     "quoted-list.json": "> - q1\n> - q2\n\nafter",
     "quoted-code.json": "> ```\n> code\n> ```\n\nafter",
+    # A checklist. Slack strikes out what is done.
+    "checklist.json": "- [ ] a\n- [x] ~~b~~",
+    # A date sent with no words of its own to stand in for it.
+    "date-without-fallback.json": "Posted 2024-07-11 15:03:32 UTC ok",
     # Code that holds the characters code is written between.
     "code-block-holding-a-fence.json": "````\n```\ninner\n```\n````\n\nafter",
     "code-holding-a-backtick.json": "use ``a`b`` now",

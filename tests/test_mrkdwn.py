@@ -1,10 +1,16 @@
 from __future__ import annotations
 
+import json
+import re
 from itertools import product
+from pathlib import Path
 
 from slack_as_markdown._convert import (
+    _MRKDWN_SPAN,
+    _mrkdwn_code_block,
     _mrkdwn_styles,
     _unescape,
+    blocks_as_markdown,
     mrkdwn_as_markdown,
 )
 
@@ -31,36 +37,148 @@ def test_mrkdwn_links_preserve_targets_and_labels_through_surrounding_formatting
         assert mrkdwn_as_markdown(text) == expected, text
 
 
+def slack_escaped(text: str) -> str:
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+# Code that reads otherwise than it stands wherever it is taken for text.
+CODE = (
+    "<https://example.com/_a_/>",
+    "<https://example.com/*a*/|*label*>",
+    "*bold* _italic_ ~strike~",
+    "a < b && b > c",
+    "literal &lt; and &amp;",
+)
+# Code of several lines. The first line is code whatever it says.
+CODE_LINES = (
+    "<https://example.com/a>\n*literal*",
+    "python\n*text*, _text_ and ~text~",
+    "if 4*q + r - t < n*t:\n    q, r = 10*q, 10*(r-n*t)",
+    "a\n\n  b",
+    "`a`\nb`",
+)
+
+
 def test_mrkdwn_code_preserves_literal_links_and_formatting():
-    bodies = (
-        "<https://example.com/_a_/>",
-        "<https://example.com/*a*/|*label*>",
-        "*bold* _italic_ ~strike~",
-        "a < b && b > c",
-        "literal &lt; and &amp;",
-        "<https://example.com/a>\n*literal*",
-        "*text*, _text_ and ~text~",
-        "if 4*q + r - t < n*t:\n    q, r = 10*q, 10*(r-n*t)",
-    )
-    for body, (opening, closing), (before, shown_before), (
-        after,
-        shown_after,
-    ) in product(
-        bodies,
-        (("`", "`"), ("```\n", "\n```"), ("```python\n", "\n```")),
+    for body, marker, (before, shown_before), (after, shown_after) in product(
+        CODE,
+        ("`", "```"),
         (("", ""), ("*before* ", "**before** "), ("日本語 ", "日本語 ")),
         (("", ""), (" _after_", " *after*")),
     ):
-        if opening == "`" and "\n" in body:
-            continue
-        escaped = body.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-        wires = [escaped]
-        if "&" not in body:
-            wires.append(body)
-        expected = f"{shown_before}{opening}{body}{closing}{shown_after}"
+        expected = f"{shown_before}{marker}{body}{marker}{shown_after}"
+        wires = [slack_escaped(body)] + ([body] if "&" not in body else [])
         for wire in wires:
-            text = f"{before}{opening}{wire}{closing}{after}"
+            text = f"{before}{marker}{wire}{marker}{after}"
             assert mrkdwn_as_markdown(text) == expected, text
+
+
+def test_mrkdwn_code_of_several_lines_is_a_block_apart_from_the_text():
+    for code, start, end, (before, above), (after, below) in product(
+        CODE_LINES,
+        ("", "\n"),
+        ("", "\n"),
+        (
+            ("", ""),
+            ("*b*\n", "**b**\n"),
+            ("*b* ", "**b** \n"),
+            ("*b*\n\n", "**b**\n\n"),
+        ),
+        (("", ""), ("\n_a_", "\n*a*"), (" _a_", "\n *a*"), ("\n\n_a_", "\n\n*a*")),
+    ):
+        text = f"{before}```{start}{slack_escaped(code)}{end}```{after}"
+        shown = mrkdwn_as_markdown(text)
+        assert shown == f"{above}```\n{code}\n```{below}", text
+
+
+def test_mrkdwn_code_in_a_quote_stays_in_it():
+    for code, mark, start, end, marked in product(
+        CODE_LINES,
+        ("&gt;", "&gt; ", "&gt;&gt;&gt; "),
+        ("", "\n"),
+        ("", "\n"),
+        (False, True),
+    ):
+        # The code's own lines may carry the mark of a quote as well.
+        inner = f"{start}{slack_escaped(code)}{end}"
+        wire = inner.replace("\n", "\n&gt; ") if marked else inner
+        quote = mark.replace("&gt;", ">")
+        block = f"```\n{code}\n```".replace("\n", f"\n{quote}")
+        for (before, above), (after, below) in product(
+            (("", ""), ("x ", f"x \n{quote}")),
+            (("", ""), ("\ny", "\ny"), (" y", f"\n{quote} y")),
+        ):
+            text = f"{mark}{before}```{wire}```{after}"
+            assert mrkdwn_as_markdown(text) == f"{quote}{above}{block}{below}", text
+
+
+# Where Slack's reading of a text is not followed, and what is read instead.
+UNLIKE_SLACK = {
+    # Code of one line stays in its line.
+    "one line": "text ```a``` after",
+    # The marks of a quote are taken off the code's own lines.
+    "each marked": "> ```\n> a\n> b\n> ```\nafter",
+    # A mark of three quotes all that follows it, and is kept as written.
+    "three": ">>> ```\n>>> a\n>>> b\n>>> ```\nafter",
+    # Formatting does not reach across a code block.
+    "bold around": "*x \n```\na\nb\n```\n y*",
+    # Slack takes a full-width mark next to the backticks for a letter.
+    "kana mark": "」\n```\na\nb\n```\n。",
+}
+
+
+def test_code_in_a_text_is_what_slack_took_for_code():
+    # Texts posted on 2026-12-29, with the blocks Slack read each of them as.
+    fixture = Path(__file__).parent / "fixtures" / "mrkdwn-code.json"
+    observed = json.loads(fixture.read_text())
+    assert UNLIKE_SLACK.keys() <= {message["name"] for message in observed}
+    for message in observed:
+        name = message["name"]
+        shown = mrkdwn_as_markdown(message["text"])
+        read = blocks_as_markdown(message["blocks"])
+        if name in UNLIKE_SLACK:
+            assert shown == UNLIKE_SLACK[name], name
+            assert shown != read, name
+            continue
+        # How many blank lines part two paragraphs says nothing, and neither
+        # does a missing space after the mark of a quote.
+        lines = [
+            [
+                re.sub(r"^>(?=[^ ])", "> ", line)
+                for line in markdown.split("\n")
+                if line.strip("> ")
+            ]
+            for markdown in (shown, read)
+        ]
+        assert lines[0] == lines[1], name
+
+
+def test_a_letter_next_to_the_backticks_keeps_code_from_opening_or_closing():
+    letters, others = ("a", "1", "é", "語"), ("", " ", "(", ".", "_", "\n")
+    for code, before, after in product(
+        ("x", "x\ny", "*b*"), (*letters, *others), (*letters, *others)
+    ):
+        text = f"{before}```{code}```{after}"
+        found = [match["code"] for match in _MRKDWN_SPAN.finditer(text)]
+        if before in others and after in others:
+            assert found == [f"```{code}```"], text
+        else:
+            # What single backticks hold is still code.
+            assert not any((span or "").startswith("```") for span in found), text
+
+
+def test_a_code_block_is_its_opening_its_lines_and_what_follows():
+    for code, before, after in product(
+        CODE_LINES, ("", "x ", "x\n"), ("", " y", "\ny")
+    ):
+        match = _MRKDWN_SPAN.search(f"{before}```{slack_escaped(code)}```{after}")
+        assert match is not None
+        opening, block, closing = _mrkdwn_code_block(match)
+        assert block == f"```\n{code}\n```"
+        # Whatever is around it, the block has its lines to itself.
+        assert f"\n{before}{opening}".endswith("\n")
+        assert f"{closing}{after}\n".startswith("\n")
+        assert closing in ("", "\n")
 
 
 def test_text_reads_the_same_after_code_or_a_backtick_nothing_closes():

@@ -1,0 +1,830 @@
+[
+  {
+    "name": "first line",
+    "text": "```def f():\n    return 1```\nafter",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_preformatted",
+            "elements": [
+              {
+                "type": "text",
+                "text": "def f():\n    return 1"
+              }
+            ]
+          },
+          {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": "after"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "own lines",
+    "text": "before\n```\na\nb\n```\nafter",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": "before"
+              }
+            ]
+          },
+          {
+            "type": "rich_text_preformatted",
+            "elements": [
+              {
+                "type": "text",
+                "text": "a\nb\n"
+              }
+            ]
+          },
+          {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": "after"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "language",
+    "text": "```python\nx = 1\n```",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_preformatted",
+            "elements": [
+              {
+                "type": "text",
+                "text": "python\nx = 1\n"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "mid line",
+    "text": "text ```a\nb``` after",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": "text "
+              }
+            ]
+          },
+          {
+            "type": "rich_text_preformatted",
+            "elements": [
+              {
+                "type": "text",
+                "text": "a\nb"
+              }
+            ]
+          },
+          {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": " after"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "one line",
+    "text": "text ```a``` after",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": "text "
+              }
+            ]
+          },
+          {
+            "type": "rich_text_preformatted",
+            "elements": [
+              {
+                "type": "text",
+                "text": "a"
+              }
+            ]
+          },
+          {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": " after"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "blank edges",
+    "text": "```\n\na\n\n```\n\nafter",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_preformatted",
+            "elements": [
+              {
+                "type": "text",
+                "text": "\na\n\n"
+              }
+            ]
+          },
+          {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": "\n\nafter"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "indented",
+    "text": "```  a\n  b```",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_preformatted",
+            "elements": [
+              {
+                "type": "text",
+                "text": "  a\n  b"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "two",
+    "text": "```a\nb``````c\nd```",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_preformatted",
+            "elements": [
+              {
+                "type": "text",
+                "text": "a\nb``````c\nd"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "quoted",
+    "text": "&gt; ```a\nb```\nafter",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_quote",
+            "elements": [
+              {
+                "type": "text",
+                "text": ""
+              }
+            ],
+            "contains_padding": true
+          },
+          {
+            "type": "rich_text_preformatted",
+            "elements": [
+              {
+                "type": "text",
+                "text": "a\nb"
+              }
+            ],
+            "border": 1
+          },
+          {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": "after"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "four",
+    "text": "````a\nb````",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_preformatted",
+            "elements": [
+              {
+                "type": "text",
+                "text": "`a\nb`"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bold around",
+    "text": "*x ```a\nb``` y*",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": "x ",
+                "style": {
+                  "bold": true
+                }
+              }
+            ]
+          },
+          {
+            "type": "rich_text_preformatted",
+            "elements": [
+              {
+                "type": "text",
+                "text": "a\nb",
+                "style": {
+                  "bold": true
+                }
+              }
+            ]
+          },
+          {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": " y",
+                "style": {
+                  "bold": true
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "escaped",
+    "text": "```a &lt; b\n&amp;```",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_preformatted",
+            "elements": [
+              {
+                "type": "text",
+                "text": "a < b\n&"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "each marked",
+    "text": "&gt; ```\n&gt; a\n&gt; b\n&gt; ```\nafter",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_quote",
+            "elements": [
+              {
+                "type": "text",
+                "text": ""
+              }
+            ],
+            "contains_padding": true
+          },
+          {
+            "type": "rich_text_preformatted",
+            "elements": [
+              {
+                "type": "text",
+                "text": "> a\n> b\n> "
+              }
+            ],
+            "border": 1
+          },
+          {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": "after"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "words first",
+    "text": "&gt; x ```a\nb``` y\nafter",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_quote",
+            "elements": [
+              {
+                "type": "text",
+                "text": "x "
+              }
+            ],
+            "contains_padding": true
+          },
+          {
+            "type": "rich_text_preformatted",
+            "elements": [
+              {
+                "type": "text",
+                "text": "a\nb"
+              }
+            ],
+            "border": 1
+          },
+          {
+            "type": "rich_text_quote",
+            "elements": [
+              {
+                "type": "text",
+                "text": " y"
+              }
+            ],
+            "contains_padding": false
+          },
+          {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": "after"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "lines above",
+    "text": "&gt; x\n&gt; ```a\nb```\nafter",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_quote",
+            "elements": [
+              {
+                "type": "text",
+                "text": "x\n "
+              }
+            ],
+            "contains_padding": true
+          },
+          {
+            "type": "rich_text_preformatted",
+            "elements": [
+              {
+                "type": "text",
+                "text": "a\nb"
+              }
+            ],
+            "border": 1
+          },
+          {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": "after"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "three",
+    "text": "&gt;&gt;&gt; ```a\nb```\nafter",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_preformatted",
+            "elements": [
+              {
+                "type": "text",
+                "text": "a\nb"
+              }
+            ],
+            "border": 1
+          },
+          {
+            "type": "rich_text_quote",
+            "elements": [
+              {
+                "type": "text",
+                "text": "after"
+              }
+            ],
+            "contains_padding": false
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "no space",
+    "text": "&gt;```a\nb```",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_preformatted",
+            "elements": [
+              {
+                "type": "text",
+                "text": "a\nb"
+              }
+            ],
+            "border": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "unicode word",
+    "text": "日```a\nb```語",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": "日```a\nb```語"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "word after",
+    "text": "```a\nb```after",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": "```a\nb```after"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "word before",
+    "text": "x```a\nb``` y",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": "x```a\nb``` y"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "word after then closed",
+    "text": "```a\nb```c ```",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_preformatted",
+            "elements": [
+              {
+                "type": "text",
+                "text": "a\nb```c "
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "kanji after",
+    "text": "```a\nb```語",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": "```a\nb```語"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "kanji before",
+    "text": "日```a\nb```",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": "日```a\nb```"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "underscore after",
+    "text": "```a\nb```_",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_preformatted",
+            "elements": [
+              {
+                "type": "text",
+                "text": "a\nb"
+              }
+            ]
+          },
+          {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": "_"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "punctuation",
+    "text": "(```a\nb```)、",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": "("
+              }
+            ]
+          },
+          {
+            "type": "rich_text_preformatted",
+            "elements": [
+              {
+                "type": "text",
+                "text": "a\nb"
+              }
+            ]
+          },
+          {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": ")、"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "one line word after",
+    "text": "```a```b",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": "```a```b"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "digit before",
+    "text": "1```a\nb```",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": "1```a\nb```"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "five close",
+    "text": "```a\nb`````",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_preformatted",
+            "elements": [
+              {
+                "type": "text",
+                "text": "a\nb``"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "tick before",
+    "text": "````a\nb```",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_preformatted",
+            "elements": [
+              {
+                "type": "text",
+                "text": "`a\nb"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "kana mark",
+    "text": "」```a\nb```。",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": "」```a\nb```。"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

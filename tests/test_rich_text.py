@@ -1,13 +1,17 @@
 from __future__ import annotations
 
+from datetime import datetime
 from itertools import pairwise, product
 
 from shapes import HEADING_LEVELS, holding, run, section, sequences
 
 from slack_as_markdown._convert import (
     _bordered,
+    _checkbox,
     _code_span,
+    _date_text,
     _emoji_markdown,
+    _fenced,
     _inline_element,
     _inline_markdown,
     _link_markdown,
@@ -62,7 +66,12 @@ INLINE: list[tuple[object, str, str]] = [
     ({"type": "emoji", "unicode": "", "name": ""}, "", ""),
     ({"type": "emoji"}, "", ""),
     ({"type": "date", "timestamp": 1, "fallback": "Aug 28"}, "Aug 28", "Aug 28"),
-    ({"type": "date", "timestamp": 1}, "", ""),
+    (
+        {"type": "date", "timestamp": 1, "format": "at {time}"},
+        "at 1970-01-01 00:00:01 UTC",
+        "at 1970-01-01 00:00:01 UTC",
+    ),
+    ({"type": "date"}, "", ""),
     ({"type": "color", "value": "#F405B3"}, "#F405B3", "#F405B3"),
     ({"type": "color"}, "", ""),
     # Kinds not read by name keep the words they carry.
@@ -143,6 +152,41 @@ def test_a_reference_is_written_as_slack_reads_it():
         assert _reference(sigil, identifier) == f"<{sigil}{identifier}>"
         for nothing in (None, "", 1):
             assert _reference(sigil, nothing) == ""
+
+
+def test_a_date_is_the_senders_words_or_else_its_moment_in_utc():
+    moments = (0, -1, 86_399, 951_782_400, 1_720_710_212, 253_402_300_799)
+    # What stands around the tokens, and the tokens between.
+    forms = [
+        (f"{before}{tokens}{after}", before, after)
+        for before, tokens, after in product(
+            ("", "Posted ", "a}{b "),
+            (
+                "{date_num}",
+                "{date_short_pretty} at {time_secs}",
+                "{ago}\n{date} {time}",
+            ),
+            ("", " sharp", " }{"),
+        )
+    ]
+    for moment, (form, before, after) in product(moments, forms):
+        shown = _date_text({"timestamp": moment, "format": form})
+        assert shown.startswith(before), form
+        assert shown.endswith(f" UTC{after}"), form
+        written = shown[len(before) :].removesuffix(f" UTC{after}")
+        assert datetime.fromisoformat(f"{written}+00:00").timestamp() == moment
+        for fallback in ("", None):
+            element = holding(timestamp=moment, format=form, fallback=fallback)
+            assert _date_text(element) == shown
+        said = {"timestamp": moment, "format": form, "fallback": "Aug 28"}
+        assert _date_text(said) == "Aug 28"
+    # Words without a token are all Slack shows; no words at all leave the date.
+    assert _date_text({"timestamp": 0, "format": "soon"}) == "soon"
+    for form in (None, "", 1):
+        shown = _date_text(holding(timestamp=0, format=form))
+        assert shown == "1970-01-01 00:00:00 UTC"
+    for timestamp in (None, "0", 10**20, -(10**20)):
+        assert _date_text(holding(timestamp=timestamp, format="{date}")) == ""
 
 
 def test_an_emoji_is_the_characters_its_code_points_name():
@@ -226,6 +270,18 @@ def test_a_code_block_is_fenced_by_more_backticks_than_it_holds():
         assert len(fence) >= 3, code
         assert fence not in code, code
         assert "\n".join(held) == code
+
+
+def test_a_fence_goes_around_the_code_and_names_its_language():
+    for texts, language in product(
+        sequences(["a", " b", "```", "\n"], 3), ("", "python")
+    ):
+        code = "".join(texts)
+        opening, *held, closing = _fenced(code, language).split("\n")
+        assert opening == f"{closing}{language}", code
+        assert set(closing) == {"`"}
+        assert closing not in code
+        assert "\n".join(held) == code.strip("\n")
 
 
 def test_the_longest_backticks_are_the_longest_run_that_fits():
@@ -455,6 +511,30 @@ def test_lists_nest_and_count_on_after_what_is_nested_in_them():
     ]
     for elements in product([*unstarted, None], repeat=5):
         check_list_run(elements)
+
+
+def test_an_item_of_a_checklist_opens_with_its_box():
+    boxes = [(True, "[x] "), (False, "[ ] "), (None, ""), ("true", ""), (1, "")]
+    for checked, box in boxes:
+        assert _checkbox(holding(checked=checked)) == box
+    for style, states in product(
+        ("bullet", "ordered"), sequences([True, False, None], 3)
+    ):
+        items = [
+            section(run(f"item {at}\nmore")) | holding(checked=checked)
+            for at, checked in enumerate(states)
+        ]
+        shown = _list_markdown({"style": style, "elements": items}, {})
+        # The box is all that a list like this one without boxes lacks.
+        plain = _list_markdown(
+            {"style": style, "elements": [item | {"checked": None} for item in items]},
+            {},
+        )
+        expected = plain
+        for at, checked in enumerate(states):
+            box = {True: "[x] ", False: "[ ] ", None: ""}[checked]
+            expected = expected.replace(f"item {at}", f"{box}item {at}")
+        assert shown == expected, states
 
 
 def test_what_a_list_says_wrongly_or_not_at_all_reads_as_the_simplest_list():
