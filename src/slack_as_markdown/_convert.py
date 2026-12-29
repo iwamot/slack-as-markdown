@@ -33,9 +33,30 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime, timedelta
+from itertools import groupby
+from operator import itemgetter
 
 # The Markdown wrappers for a text run's styles, innermost first.
 _STYLE_MARKERS = (("italic", "*"), ("bold", "**"), ("strike", "~~"))
+
+# The inline elements that may come with nothing but IDs: what each is called,
+# and the fields that say which one it is.
+_NAMED_BY_ID = {
+    "canvas": ("canvas", ("file_id",)),
+    "canvas_message_unfurl": ("message", ("root_message_channel", "root_message_ts")),
+    "file": ("file", ("file_id",)),
+    "list_record": ("list record", ("file_id", "record_id")),
+    "message_mention": ("message", ("channel_id", "message_ts")),
+    "salesforce_data_field": (
+        "Salesforce field",
+        (
+            "salesforce_field_label",
+            "salesforce_field_api_name",
+            "salesforce_record_id",
+        ),
+    ),
+    "team": ("team", ("team_id",)),
+}
 
 # The words of one paragraph, without the spaces around them. Two newlines with
 # nothing but spaces between them are a blank line, which ends the paragraph.
@@ -1094,6 +1115,10 @@ def _inline_markdown(elements: object, *, as_markdown: bool = True) -> str:
     """
     Read a run of inline elements as Markdown.
 
+    Neighbours of one style share its markers. Slack splits a bold sentence
+    around a mention in it, and markers closing right against others that
+    open would not read as either.
+
     Args:
         elements (object): The inline elements of a section, quote, list
             item, or preformatted span.
@@ -1103,15 +1128,40 @@ def _inline_markdown(elements: object, *, as_markdown: bool = True) -> str:
     Returns:
         str: The run's text.
     """
-    return "".join(
-        _inline_element(element, as_markdown=as_markdown)
+    runs = [
+        (
+            _marked_styles(element) if as_markdown else {},
+            _inline_element(element, as_markdown=as_markdown),
+        )
         for element in _dicts(elements)
+    ]
+    return "".join(
+        _styled("".join(text for _, text in run), style)
+        for style, run in groupby(runs, key=itemgetter(0))
     )
+
+
+def _marked_styles(element: dict) -> dict[str, bool]:
+    """
+    Say which styles go around an inline element.
+
+    Args:
+        element (dict): One inline element.
+
+    Returns:
+        dict[str, bool]: The styles Markdown has a marker for that are on,
+            none for an element with a URL, whose label carries its own.
+    """
+    style = element.get("style")
+    if not isinstance(style, dict) or element.get("url"):
+        return {}
+    names = ("code", *(name for name, _ in _STYLE_MARKERS))
+    return {name: True for name in names if style.get(name)}
 
 
 def _inline_element(element: dict, *, as_markdown: bool) -> str:
     """
-    Read one inline element as Markdown.
+    Read one inline element as Markdown, without the styles around it.
 
     A link Slack marks `truncated` carries a shortened form for display in
     its text, so the URL is written instead — which is what a bare URL in
@@ -1121,23 +1171,14 @@ def _inline_element(element: dict, *, as_markdown: bool) -> str:
 
     Args:
         element (dict): One inline element.
-        as_markdown (bool): Whether to write styling and links back as
-            Markdown.
+        as_markdown (bool): Whether to write links back as Markdown.
 
     Returns:
         str: The element's text, empty for an element carrying none.
     """
-    style = element.get("style")
-    style = style if isinstance(style, dict) else {}
-    match element.get("type"):
-        case "text":
-            text = element.get("text")
-            if not isinstance(text, str):
-                return ""
-            return _styled(text, style) if as_markdown else text
-        case "link":
-            return _link_markdown(element, as_markdown=as_markdown)
-        case "user":
+    kind = element.get("type")
+    match kind:
+        case "user" | "canvas_user_mention":
             return _reference("@", element.get("user_id"))
         case "channel":
             return _reference("#", element.get("channel_id"))
@@ -1148,17 +1189,20 @@ def _inline_element(element: dict, *, as_markdown: bool) -> str:
         case "emoji":
             return _emoji_markdown(element)
         case "date":
-            return _date_text(element)
+            words = _date_text(element)
         case "color":
             value = element.get("value")
             return value if isinstance(value, str) else ""
         case _:
             # A kind not read here keeps whatever words it carries.
-            for key in ("text", "fallback"):
-                value = element.get(key)
-                if isinstance(value, str):
-                    return value
-            return ""
+            values = (element.get(key) for key in ("text", "label", "fallback"))
+            words = next((v for v in values if isinstance(v, str) and v), "")
+    shown = _link_markdown({**element, "text": words}, as_markdown=as_markdown)
+    if shown or kind not in _NAMED_BY_ID:
+        return shown
+    noun, keys = _NAMED_BY_ID[kind]
+    named = [value for key in keys if isinstance(value := element.get(key), str)]
+    return f"[{noun}: {' '.join(named)}]" if named else ""
 
 
 def _date_text(element: dict) -> str:
@@ -1234,19 +1278,20 @@ def _reference(sigil: str, identifier: object) -> str:
 
 def _link_markdown(element: dict, *, as_markdown: bool) -> str:
     """
-    Read a link element as Markdown.
+    Read an element that may point somewhere as Markdown.
 
     A label that runs over a blank line is linked paragraph by paragraph,
     since a Markdown link ends where its paragraph does.
 
     Args:
-        element (dict): A link element.
+        element (dict): A link element, or another with a `text` to show and
+            perhaps a `url`.
         as_markdown (bool): Whether to write the link back as Markdown, or
             as the bare URL it stands for.
 
     Returns:
         str: The link, as a labelled one only where it has a label of its
-            own to carry.
+            own to carry, or the label where there is no URL.
     """
     url = element.get("url")
     label = element.get("text")
