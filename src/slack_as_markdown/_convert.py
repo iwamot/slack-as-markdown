@@ -33,7 +33,7 @@ from __future__ import annotations
 import re
 
 # The Markdown wrappers for a text run's styles, innermost first.
-_STYLE_MARKERS = (("code", "`"), ("italic", "*"), ("bold", "**"), ("strike", "~~"))
+_STYLE_MARKERS = (("italic", "*"), ("bold", "**"), ("strike", "~~"))
 
 # What a list indents by per level. Four spaces put a nested item past the
 # marker of the item above it whether that marker is a bullet or a number,
@@ -546,7 +546,7 @@ def _rich_text_markdown(elements: object) -> str:
         kind = element.get("type")
         if kind == "rich_text_list":
             _start_line(parts)
-            parts.append(_list_markdown(element, numbering))
+            parts.append(_bordered(element, _list_markdown(element, numbering)))
             continue
         # Anything else ends the run, so the next list starts counting again.
         numbering.clear()
@@ -558,7 +558,7 @@ def _rich_text_markdown(elements: object) -> str:
                 parts.append(_quote_markdown(element.get("elements")))
             case "rich_text_preformatted":
                 _start_line(parts)
-                parts.append(_preformatted_markdown(element))
+                parts.append(_bordered(element, _preformatted_markdown(element)))
             case "rich_text_header":
                 _start_line(parts)
                 parts.append(_rich_header_markdown(element))
@@ -727,7 +727,37 @@ def _quote_markdown(elements: object) -> str:
     Returns:
         str: The quote, each of its lines marked, ending in a newline.
     """
-    body = _inline_markdown(elements).strip("\n")
+    return _quoted(_inline_markdown(elements).strip("\n"))
+
+
+def _bordered(element: dict, shown: str) -> str:
+    """
+    Mark a list or a code block as quoted where Slack draws it as one.
+
+    A quote element holds paragraphs alone. A list or a code block inside a
+    quote stays an element of its own, whose `border` is the bar Slack draws
+    beside a quote (observed 2026-12-29).
+
+    Args:
+        element (dict): A `rich_text_list` or `rich_text_preformatted` element.
+        shown (str): What the element reads as, ending in a newline.
+
+    Returns:
+        str: The same, with each line marked as quoted where it has the bar.
+    """
+    return _quoted(shown.removesuffix("\n")) if element.get("border") else shown
+
+
+def _quoted(body: str) -> str:
+    """
+    Mark every line of a text as quoted.
+
+    Args:
+        body (str): The text, without a newline at its end.
+
+    Returns:
+        str: The quote, ending in a newline, or nothing for no text.
+    """
     if not body:
         return ""
     quoted = "\n".join(f"> {line}" for line in body.split("\n"))
@@ -749,9 +779,42 @@ def _preformatted_markdown(element: dict) -> str:
         str: The fenced block, ending in a newline.
     """
     language = element.get("language")
-    opening = f"```{language}" if isinstance(language, str) and language else "```"
+    named = language if isinstance(language, str) else ""
     body = _inline_markdown(element.get("elements"), as_markdown=False).strip("\n")
-    return f"{opening}\n{body}\n```\n"
+    fence = "`" * max(3, _longest_backticks(body) + 1)
+    return f"{fence}{named}\n{body}\n{fence}\n"
+
+
+def _longest_backticks(text: str) -> int:
+    """
+    Measure the longest run of backticks in a text.
+
+    Code is closed by as many backticks as opened it, so the markers around
+    code that holds some have to be longer than any run in it.
+
+    Args:
+        text (str): The text.
+
+    Returns:
+        int: The length of the run, 0 where there is no backtick.
+    """
+    return max(map(len, re.findall(r"`+", text)), default=0)
+
+
+def _code_span(text: str) -> str:
+    """
+    Write a text as inline code.
+
+    Args:
+        text (str): The code, without spaces around it.
+
+    Returns:
+        str: The code between markers longer than any backticks in it, and a
+            space apart from them where it starts or ends with one.
+    """
+    marker = "`" * (_longest_backticks(text) + 1)
+    gap = " " if text.startswith("`") or text.endswith("`") else ""
+    return f"{marker}{gap}{text}{gap}{marker}"
 
 
 def _table_markdown(rows: object) -> str:
@@ -982,14 +1045,16 @@ def _styled(text: str, style: dict) -> str:
     Returns:
         str: The run, wrapped in the markers for the styles it carries.
     """
-    markers = [marker for name, marker in _STYLE_MARKERS if style.get(name)]
     core = text.strip()
-    if not markers or not core:
+    if not core:
         return text
     leading = text[: len(text) - len(text.lstrip())]
     trailing = text[len(text.rstrip()) :]
-    for marker in markers:
-        core = f"{marker}{core}{marker}"
+    if style.get("code"):
+        core = _code_span(core)
+    for name, marker in _STYLE_MARKERS:
+        if style.get(name):
+            core = f"{marker}{core}{marker}"
     return f"{leading}{core}{trailing}"
 
 
