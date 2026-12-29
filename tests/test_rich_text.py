@@ -9,12 +9,14 @@ from slack_as_markdown._convert import (
     _inline_element,
     _inline_markdown,
     _link_markdown,
+    _list_markdown,
     _list_start,
     _preformatted_markdown,
     _quote_markdown,
     _reference,
     _rich_header_markdown,
     _rich_text_markdown,
+    _start_line,
     _styled,
     _unknown_element_markdown,
     _with_prefix,
@@ -403,6 +405,50 @@ def test_a_list_starts_where_it_says_if_that_is_a_number_to_count_from():
         assert _list_start({"start": start, "offset": start - 1}) == start
     for start in (None, 0, -1, True, False, "3", 1.5):
         assert _list_start(holding(start=start)) is None
+
+
+def test_a_list_counts_from_its_start_or_on_from_its_level_and_forgets_the_deeper():
+    reached = [None, ("ordered", 4), ("bullet", 4)]
+    lists = list(product((0, 1, 2), ("ordered", "bullet"), (None, 1, 10), range(3)))
+    for levels, (indent, style, start, size) in product(
+        product(reached, repeat=3), lists
+    ):
+        numbering = {at: level for at, level in enumerate(levels) if level is not None}
+        before = dict(numbering)
+        items = [section(run(f"item {at}")) for at in range(size)]
+        element = holding(style=style, indent=indent, start=start, elements=items)
+
+        shown = _list_markdown(element, numbering)
+
+        # The number before its first item's.
+        ahead = 0
+        if start is not None:
+            ahead = start - 1
+        elif before.get(indent, ("", 0))[0] == style:
+            ahead = before[indent][1]
+        assert shown.splitlines() == [
+            "    " * indent
+            + (f"{ahead + at + 1}. " if style == "ordered" else "- ")
+            + f"item {at}"
+            for at in range(size)
+        ]
+        assert numbering == {
+            **{at: level for at, level in before.items() if at < indent},
+            indent: (style, ahead + size),
+        }
+
+
+def test_a_line_is_started_once_where_the_last_words_left_one_open():
+    for parts in sequences(["a", "b\n", "\n", "c\nd", ""], 4):
+        written = "".join(parts)
+        started = list(parts)
+        _start_line(started)
+        assert started[: len(parts)] == list(parts)
+        ended = not written or written.endswith("\n")
+        assert "".join(started) == (written if ended else f"{written}\n")
+        again = list(started)
+        _start_line(again)
+        assert again == started
 
 
 def test_the_lines_of_an_item_start_in_one_column():
