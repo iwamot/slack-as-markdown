@@ -120,12 +120,71 @@ def test_styles_wrap_the_words_and_not_the_spaces_around_them():
         assert [_styled(blank, style) for blank in ("", "  ", "\n")] == ["", "  ", "\n"]
 
 
+# What may stand between two words of one text: what leaves them in one
+# paragraph, and what has a blank line in it, which Markdown takes for a line
+# of nothing but spaces and tabs.
+WITHIN_A_PARAGRAPH = (" ", "\n", " \n", "\n  ", "\r\n")
+BETWEEN_PARAGRAPHS = (
+    "\n\n",
+    "\n\n\n",
+    "\n \n",
+    "\n\t \n",
+    " \n\n ",
+    "\n \n\n",
+    "\r\n\r\n",
+)
+
+
+def marked_by_paragraph(
+    words: tuple[str, ...], gaps: tuple[str, ...], opening: str, closing: str
+) -> str:
+    """The words with the gaps between them, each paragraph inside the markers."""
+    first, *rest = words
+    shown = f"{opening}{first}"
+    for gap, word in zip(gaps, rest, strict=True):
+        between = f"{closing}{gap}{opening}" if gap in BETWEEN_PARAGRAPHS else gap
+        shown += f"{between}{word}"
+    return f"{shown}{closing}"
+
+
+def test_each_paragraph_of_a_styled_text_or_label_is_marked_on_its_own():
+    styles = [
+        ({"bold": True}, "**", "**"),
+        ({"italic": True}, "*", "*"),
+        ({"strike": True}, "~~", "~~"),
+        ({"code": True}, "`", "`"),
+        (
+            {"bold": True, "italic": True, "strike": True, "code": True},
+            "~~***`",
+            "`***~~",
+        ),
+        ({"underline": True}, "", ""),
+        ({}, "", ""),
+    ]
+    words = ("one", "two", "three")
+    gaps = product((*WITHIN_A_PARAGRAPH, *BETWEEN_PARAGRAPHS), repeat=2)
+    edges = ("", " ", "\n", "\n\n")
+    for between, (style, opening, closing), before, after in product(
+        gaps, styles, edges, edges
+    ):
+        text = f"{before}{marked_by_paragraph(words, between, '', '')}{after}"
+        styled = marked_by_paragraph(words, between, opening, closing)
+        assert _styled(text, style) == f"{before}{styled}{after}", (text, style)
+        link = {"type": "link", "url": URL, "text": text, "style": style}
+        linked = marked_by_paragraph(
+            words, between, f"[{opening}", f"{closing}]({URL})"
+        )
+        assert _link_markdown(link, as_markdown=True) == f"{before}{linked}{after}"
+
+
 def test_a_link_is_labelled_only_by_words_of_its_own():
     labels = [
         ("label", "label"),
         ("a_b *c*", "a_b *c*"),
         (URL, None),
         ("", None),
+        (" ", None),
+        ("\n\n", None),
         (None, None),
         (1, None),
     ]
