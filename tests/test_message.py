@@ -29,6 +29,12 @@ STRINGS: list[tuple[object, str, bool]] = [
     ("by <@U0123>", "by <@U0123>", False),
     ("<https://example.com/2|PR>", "[PR](https://example.com/2)", True),
     ("see <https://example.com/2>", "see https://example.com/2", True),
+    ("on <!date^1392734382^{date}|Feb 18>", "on Feb 18", False),
+    (
+        "on <!date^1392734382^{date}^https://example.com/2|Feb 18>",
+        "on [Feb 18](https://example.com/2)",
+        True,
+    ),
     ("", "", False),
     (None, "", False),
     (1, "", False),
