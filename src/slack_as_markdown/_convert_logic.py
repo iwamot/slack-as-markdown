@@ -1055,7 +1055,7 @@ def _list_start(element: dict) -> int | None:
     start = element.get("start")
     if not isinstance(start, int) or isinstance(start, bool):
         return None
-    return start if 1 <= start <= _MAX_LIST_NUMBER else None
+    return start if 0 <= start <= _MAX_LIST_NUMBER else None
 
 
 def _with_prefix(prefix: str, body: str) -> str:
