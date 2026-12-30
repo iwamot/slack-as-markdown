@@ -203,7 +203,7 @@ def test_message_as_markdown(message: object, expected: str):
         (code_blocks("bold around"), "**x** \n```\na\nb\n```\n **y**"),
         (code_blocks("escaped"), "```\na < b\n&\n```"),
         (code_blocks("each marked"), "> ```\n> > a\n> > b\n> > \n> ```\nafter"),
-        (code_blocks("words first"), "> x \n> ```\n> a\n> b\n> ```\n>  y\nafter"),
+        (code_blocks("words first"), "> x \n> ```\n> a\n> b\n> ```\n>  y\n\nafter"),
         (code_blocks("lines above"), "> x\n>  \n> ```\n> a\n> b\n> ```\nafter"),
         (code_blocks("three"), "> ```\n> a\n> b\n> ```\n> after"),
         (code_blocks("no space"), "> ```\n> a\n> b\n> ```"),
