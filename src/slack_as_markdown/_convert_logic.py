@@ -32,6 +32,7 @@ Slack adds later still reads as the words it holds.
 from __future__ import annotations
 
 import re
+import sys
 from datetime import UTC, datetime, timedelta
 from itertools import groupby
 from operator import itemgetter
@@ -63,9 +64,22 @@ _NAMED_BY_ID = {
 _PARAGRAPH = re.compile(r"\S+(?:(?!\s*\n\s*\n)\s+\S+)*")
 
 # What a list indents by per level. Four spaces put a nested item past the
-# marker of the item above it whether that marker is a bullet or a number,
-# which is what Markdown reads as nesting rather than as a list of its own.
-_LIST_INDENT = "    "
+# marker of the item above it whether that marker is a bullet or a number of up
+# to two digits, which is what Markdown reads as nesting rather than as a list
+# of its own.
+_LIST_INDENT = 4
+
+# The deepest a list can say it is nested. No list is anywhere near as deep, and
+# the spaces before an item would be all there is of one that said so.
+_MAX_LIST_INDENT = 100
+
+# How many dicts and lists of a block can sit in each other. A real message has
+# about a dozen, and reading this many is far from what Python can follow.
+_MAX_NESTING = 100
+
+# The largest number that starts an item of a list in Markdown, which reads no
+# more than nine digits as one.
+_MAX_LIST_NUMBER = 999_999_999
 
 # The deepest heading Markdown gives a level to.
 _MAX_HEADING_LEVEL = 6
@@ -87,6 +101,19 @@ _MRKDWN_SPAN = re.compile(
     r"|<!date\^(?P<timestamp>-?[0-9]+)\^(?P<format>[^|>^]*)"
     r"(?:\^(?P<date_url>[^|>]+))?(?:\|(?P<fallback>[^>]*))?>"
     r"|(?P<reference><[^<>\n]*>)"
+)
+
+# What Slack draws bold, italic and struck out, and how Markdown writes each.
+_MRKDWN_STYLES = (
+    (
+        re.compile(r"(?<![^\W_]|\*|`)\*(?!\s)([^\*\n]+?)(?<!\s)\*(?![^\W_]|\*|`)"),
+        r"**\1**",
+    ),
+    (re.compile(r"(?<![^\W_]|_|`)_(?!\s)([^_\n]+?)(?<!\s)_(?![^\W_]|_)"), r"*\1*"),
+    (
+        re.compile(r"(?<![^\W_]|~|`)~(?!\s)([^~\n]+?)(?<!\s)~(?![^\W_]|~|`)"),
+        r"~~\1~~",
+    ),
 )
 
 
@@ -113,10 +140,47 @@ def _block_markdown(block: object) -> str:
         block (object): One block of a message.
 
     Returns:
+        str: The block's Markdown, empty for a block carrying no text, and
+            for one nested too deep to be a block of Slack's.
+    """
+    if not isinstance(block, dict) or _is_nested_too_deep(block):
+        return ""
+    return _kind_of_block_markdown(block)
+
+
+def _is_nested_too_deep(value: object) -> bool:
+    """
+    Say whether a value holds more dicts and lists in each other than is read.
+
+    Args:
+        value (object): A block, or an element of one.
+
+    Returns:
+        bool: Whether they are more than `_MAX_NESTING`.
+    """
+    layer = [value]
+    for _ in range(_MAX_NESTING + 1):
+        held = [each for each in layer if isinstance(each, dict | list)]
+        if not held:
+            return False
+        layer = [
+            each
+            for one in held
+            for each in (one.values() if isinstance(one, dict) else one)
+        ]
+    return True
+
+
+def _kind_of_block_markdown(block: dict) -> str:
+    """
+    Read one block as its kind is read.
+
+    Args:
+        block (dict): One block of a message.
+
+    Returns:
         str: The block's Markdown, empty for a block carrying no text.
     """
-    if not isinstance(block, dict):
-        return ""
     match block.get("type"):
         case "header":
             return _header_markdown(block)
@@ -263,16 +327,18 @@ def _text_object_markdown(text_object: object) -> str:
     return text
 
 
-def mrkdwn_as_markdown(text: str) -> str:
+def mrkdwn_as_markdown(text: object) -> str:
     """
     Read a mrkdwn string as Markdown.
 
     Args:
-        text (str): A string in Slack's own flavour.
+        text (object): A string in Slack's own flavour.
 
     Returns:
-        str: The same string as Markdown.
+        str: The same string as Markdown, empty for a value that is no string.
     """
+    if not isinstance(text, str):
+        return ""
     # Links must be opaque to emphasis, including emphasis around a link, and
     # so must the code blocks, which are written out whole here.
     # Choosing a prefix absent from the input keeps literal text from being
@@ -283,19 +349,12 @@ def mrkdwn_as_markdown(text: str) -> str:
     links: dict[str, str] = {}
 
     def protect(match: re.Match[str]) -> str:
-        opening = closing = ""
-        if match["code"] is not None:
-            if "\n" not in match["code"]:
-                return match[0]
-            opening, shown, closing = _mrkdwn_code_block(match)
-        elif match["reference"] is not None:
-            shown = _unescape(match["reference"])
-        elif match["timestamp"] is not None:
-            shown = _mrkdwn_date(match)
-        else:
-            url = _unescape(match["url"])
-            label = match["label"]
-            shown = f"[{_mrkdwn_styles(_unescape(label))}]({url})" if label else url
+        # Code on one line has no emphasis read in it, so it can stay.
+        if match["code"] is not None and "\n" not in match["code"]:
+            return match[0]
+        opening, shown, closing = _mrkdwn_span(
+            match.groupdict(default=""), text[: match.start()], text[match.end() :]
+        )
         token = f"{prefix}{len(links)}{prefix}"
         links[token] = shown
         return f"{opening}{token}{closing}"
@@ -309,28 +368,89 @@ def mrkdwn_as_markdown(text: str) -> str:
     )
 
 
-def _mrkdwn_date(match: re.Match[str]) -> str:
+def _mrkdwn_span(span: dict[str, str], before: str, after: str) -> tuple[str, str, str]:
+    """
+    Read what emphasis must not reach into: code, a link, a date or a reference.
+
+    Args:
+        span (dict[str, str]): The groups of `_MRKDWN_SPAN`, empty where the
+            text has none.
+        before (str): The text before it.
+        after (str): The text after it.
+
+    Returns:
+        tuple[str, str, str]: What goes before it, its Markdown and what goes
+            after it.
+    """
+    if span["code"]:
+        return _mrkdwn_code_block(span["code"], before, after)
+    if span["reference"]:
+        return "", _unescape(span["reference"]), ""
+    if span["timestamp"]:
+        date = _mrkdwn_date(
+            span["timestamp"], span["format"], span["date_url"], span["fallback"]
+        )
+        return "", date, ""
+    return "", _mrkdwn_link(span["url"], span["label"]), ""
+
+
+def _mrkdwn_link(url: str, label: str) -> str:
+    """
+    Read a link in a mrkdwn string as Markdown.
+
+    Args:
+        url (str): Where it points, as it is written in the string.
+        label (str): What it is shown as, empty where it has no label.
+
+    Returns:
+        str: The link, or the URL alone where it has no label.
+    """
+    target = _unescape(url)
+    return f"[{_mrkdwn_styles(_unescape(label))}]({target})" if label else target
+
+
+def _mrkdwn_date(timestamp: str, form: str, url: str, fallback: str) -> str:
     """
     Read a date in a mrkdwn string as a date element is read.
 
     Args:
-        match (re.Match[str]): The date, in the string it was found in.
+        timestamp (str): The date's moment, in digits.
+        form (str): How the date is to be shown, as it is written.
+        url (str): Where the date links to, empty where it does not.
+        fallback (str): The sender's own words for it, empty without any.
 
     Returns:
         str: The date's words, linked where the sender linked them.
     """
     words = _date_text(
         {
-            "timestamp": int(match["timestamp"]),
-            "format": _unescape(match["format"]),
-            "fallback": _unescape(match["fallback"] or ""),
+            "timestamp": _whole_number(timestamp),
+            "format": _unescape(form),
+            "fallback": _unescape(fallback),
         }
     )
-    url = _unescape(match["date_url"] or "")
-    return _link_markdown({"text": words, "url": url}, as_markdown=True)
+    return _link_markdown({"text": words, "url": _unescape(url)}, as_markdown=True)
 
 
-def _mrkdwn_code_block(match: re.Match[str]) -> tuple[str, str, str]:
+def _whole_number(digits: str, base: int = 10) -> int | None:
+    """
+    Read a whole number.
+
+    Args:
+        digits (str): The number as it is written.
+        base (int): The base it is written in, 10 or 16.
+
+    Returns:
+        int | None: The number, or None where the text is none, or one of
+            more digits than Python reads.
+    """
+    try:
+        return int(digits, base)
+    except ValueError:
+        return None
+
+
+def _mrkdwn_code_block(code: str, before: str, after: str) -> tuple[str, str, str]:
     """
     Read code of several lines in a mrkdwn string as a code block.
 
@@ -342,29 +462,44 @@ def _mrkdwn_code_block(match: re.Match[str]) -> tuple[str, str, str]:
     carry the quote's mark.
 
     Args:
-        match (re.Match[str]): The code, in the string it was found in.
+        code (str): The code, with the three backticks on either side of it.
+        before (str): The string's text up to the code.
+        after (str): The string's text from the code on.
 
     Returns:
         tuple[str, str, str]: What starts the block's line, the block, and
             what starts the line of the text after it.
     """
-    before = match.string[: match.start()].rpartition("\n")[2]
-    after = match.string[match.end() :]
-    quote = re.match(r"(?:&gt;|>)+ ?", before)
+    line = before.rpartition("\n")[2]
+    quote = re.match(r"(?:&gt;|>)+ ?", line)
     written = quote[0] if quote else ""
-    code = match["code"][3:-3]
-    if written:
-        # Someone who marks every line of a quote marks the code's as well.
-        first, *rest = code.split("\n")
-        if all(re.match(r"&gt;|>", line) for line in rest):
-            code = "\n".join([first, *(re.sub(r"^(?:&gt;|>) ?", "", x) for x in rest)])
+    inner = _without_quote_marks(code[3:-3]) if written else code[3:-3]
     mark = _unescape(written)
-    block = _fenced(_unescape(code)).replace("\n", f"\n{mark}")
+    block = _fenced(_unescape(inner)).replace("\n", f"\n{mark}")
     return (
-        "" if before == written else f"\n{written}",
+        "" if line == written else f"\n{written}",
         block,
         "" if not after or after.startswith("\n") else f"\n{written}",
     )
+
+
+def _without_quote_marks(code: str) -> str:
+    """
+    Take the marks of a quote off the lines of the code in it.
+
+    Someone who marks every line of a quote marks the code's as well.
+
+    Args:
+        code (str): The code. Its first line follows the opening backticks.
+
+    Returns:
+        str: The code without the marks, or as it stands where one of the
+            lines below the first has none.
+    """
+    first, *rest = code.split("\n")
+    if not all(re.match(r"&gt;|>", line) for line in rest):
+        return code
+    return "\n".join([first, *(re.sub(r"^(?:&gt;|>) ?", "", line) for line in rest)])
 
 
 def _actions_markdown(elements: object) -> str:
@@ -748,14 +883,18 @@ def _unknown_element_markdown(element: dict) -> str:
 
     Returns:
         str: The element's `fallback`, read as a rich text element, or its
-            own inline elements where it offers no fallback.
+            own inline elements where it offers no fallback. Empty where
+            it is nested too deep to be an element of Slack's.
     """
+    if _is_nested_too_deep(element):
+        return ""
     fallback = element.get("fallback")
-    if isinstance(fallback, dict):
-        text = _rich_text_markdown([fallback])
-    else:
-        text = _inline_markdown(element.get("elements"))
-    text = text.strip("\n")
+    shown = (
+        _rich_text_markdown([fallback])
+        if isinstance(fallback, dict)
+        else _inline_markdown(element.get("elements"))
+    )
+    text = shown.strip("\n")
     return f"{text}\n" if text else ""
 
 
@@ -793,23 +932,14 @@ def _list_markdown(
             Levels deeper than this element's are left out of it, so a
             nested list that comes back later starts from one again.
     """
-    indent = element.get("indent")
-    if not isinstance(indent, int) or indent < 0:
-        indent = 0
-    style = element.get("style")
-    if style != "ordered":
-        style = "bullet"
-    start = _list_start(element)
-    if start is not None:
-        number = start - 1
-    else:
-        reached = numbering.get(indent)
-        number = reached[1] if reached is not None and reached[0] == style else 0
+    indent = _list_indent(element)
+    style = "ordered" if element.get("style") == "ordered" else "bullet"
+    number = _number_before(_list_start(element), style, numbering.get(indent))
+    before = " " * _list_margin(indent, numbering)
     lines: list[str] = []
     for item in _dicts(element.get("elements")):
         number += 1
-        marker = f"{number}. " if style == "ordered" else "- "
-        prefix = f"{_LIST_INDENT * indent}{marker}"
+        prefix = f"{before}{_list_marker(style, number)}"
         body = _inline_markdown(item.get("elements")).strip("\n")
         lines.append(_with_prefix(prefix, f"{_checkbox(item)}{body}"))
     shallower = {at: level for at, level in numbering.items() if at < indent}
@@ -817,6 +947,75 @@ def _list_markdown(
         "".join(f"{line}\n" for line in lines),
         {**shallower, indent: (style, number)},
     )
+
+
+def _list_marker(style: str, number: int) -> str:
+    """
+    Write what an item of a list opens with.
+
+    Args:
+        style (str): `ordered`, or `bullet`.
+        number (int): The item's number, which a bullet does not show.
+
+    Returns:
+        str: The marker and the space after it.
+    """
+    return f"{number}. " if style == "ordered" else "- "
+
+
+def _list_margin(indent: int, numbering: dict[int, tuple[str, int]]) -> int:
+    """
+    Say how many spaces the items of a list have before their markers.
+
+    Args:
+        indent (int): How many lists the list is nested in.
+        numbering (dict[int, tuple[str, int]]): The style and last number
+            reached at each indent level by the lists above this one.
+
+    Returns:
+        int: Enough to be past the marker of the item above at every level,
+            which takes more under a number of three digits or more.
+    """
+    return sum(
+        max(_LIST_INDENT, len(_list_marker(*numbering.get(level, ("bullet", 0)))))
+        for level in range(indent)
+    )
+
+
+def _list_indent(element: dict) -> int:
+    """
+    Say how many lists a list is nested in.
+
+    Args:
+        element (dict): A `rich_text_list` element.
+
+    Returns:
+        int: The list's `indent`, 0 where that is no depth of a list.
+    """
+    indent = element.get("indent")
+    if not isinstance(indent, int) or not 0 <= indent <= _MAX_LIST_INDENT:
+        return 0
+    return indent
+
+
+def _number_before(
+    start: int | None, style: str, reached: tuple[str, int] | None
+) -> int:
+    """
+    Say which number a list's first item comes after.
+
+    Args:
+        start (int | None): The number the list asks to be counted from.
+        style (str): The list's style.
+        reached (tuple[str, int] | None): The style and last number of the
+            list before it at its level.
+
+    Returns:
+        int: The number, 0 for a list that counts from one.
+    """
+    if start is not None:
+        return start - 1
+    return reached[1] if reached is not None and reached[0] == style else 0
 
 
 def _checkbox(item: dict) -> str:
@@ -850,12 +1049,13 @@ def _list_start(element: dict) -> int | None:
         element (dict): A `rich_text_list` element.
 
     Returns:
-        int | None: The first number, or None where the list does not say.
+        int | None: The first number, or None where the list does not say one
+            that Markdown can start a list with.
     """
     start = element.get("start")
-    if isinstance(start, int) and not isinstance(start, bool) and start >= 1:
-        return start
-    return None
+    if not isinstance(start, int) or isinstance(start, bool):
+        return None
+    return start if 1 <= start <= _MAX_LIST_NUMBER else None
 
 
 def _with_prefix(prefix: str, body: str) -> str:
@@ -1056,13 +1256,53 @@ def _chart_markdown(block: dict) -> str:
     )
     if not numbers:
         return ""
-    title, y_label = block.get("title"), axis.get("y_label")
-    kind = f"{chart.get('type')} chart"
-    heading = [
-        f"[{kind}: {title}]" if title else f"[{kind}]",
-        f"[y-axis: {y_label}]" if y_label else "",
-    ]
-    return "\n\n".join(["\n".join(line for line in heading if line), numbers])
+    heading = _chart_heading(
+        _drawn(chart.get("type")),
+        _drawn(block.get("title")),
+        _drawn(axis.get("y_label")),
+    )
+    return f"{heading}\n\n{numbers}"
+
+
+def _chart_heading(kind: str, title: str, y_label: str) -> str:
+    """
+    Write what a chart is.
+
+    Args:
+        kind (str): The chart's type.
+        title (str): The chart's title.
+        y_label (str): What its numbers measure.
+
+    Returns:
+        str: The chart by its type and title, above what its numbers measure
+            where it says so.
+    """
+    named = f"{kind} chart".strip()
+    return "\n".join(
+        [
+            f"[{named}: {title}]" if title else f"[{named}]",
+            *([f"[y-axis: {y_label}]"] if y_label else []),
+        ]
+    )
+
+
+def _drawn(value: object) -> str:
+    """
+    Read a label or a number of a chart as the text it is drawn as.
+
+    Args:
+        value (object): What a chart gives as a label or a number.
+
+    Returns:
+        str: The text, empty for what is neither, and for a number of more
+            digits than Python writes.
+    """
+    if not isinstance(value, str | int | float):
+        return ""
+    try:
+        return str(value)
+    except ValueError:
+        return ""
 
 
 def _segments_markdown(segments: object) -> str:
@@ -1075,7 +1315,10 @@ def _segments_markdown(segments: object) -> str:
     Returns:
         str: Each segment's label and value, empty when there is none.
     """
-    return "\n".join(f"- {s.get('label')}: {s.get('value')}" for s in _dicts(segments))
+    return "\n".join(
+        f"- {_drawn(s.get('label'))}: {_drawn(s.get('value'))}"
+        for s in _dicts(segments)
+    )
 
 
 def _series_markdown(series: object, axis: dict) -> str:
@@ -1092,23 +1335,43 @@ def _series_markdown(series: object, axis: dict) -> str:
     Returns:
         str: The table, empty when there is no series.
     """
-    named = [
-        (s.get("name"), {p.get("label"): p.get("value") for p in _dicts(s.get("data"))})
-        for s in _dicts(series)
-    ]
+    named = _series_points(series)
     categories = axis.get("categories")
     if not named or not isinstance(categories, list):
         return ""
     rows = [
-        [axis.get("x_label", ""), *(name for name, _ in named)],
+        [_drawn(axis.get("x_label")), *(name for name, _ in named)],
         *(
             [each, *(points.get(each, "") for _, points in named)]
-            for each in categories
+            for each in map(_drawn, categories)
         ),
     ]
     return _table_markdown(
-        [[{"type": "raw_text", "text": str(cell)} for cell in row] for row in rows]
+        [[{"type": "raw_text", "text": cell} for cell in row] for row in rows]
     )
+
+
+def _series_points(series: object) -> list[tuple[str, dict[str, str]]]:
+    """
+    Read the points of each series of a chart.
+
+    Args:
+        series (object): A bar, area or line chart's `series`.
+
+    Returns:
+        list[tuple[str, dict[str, str]]]: Each series' name, and its points'
+            values by the category each point names.
+    """
+    return [
+        (
+            _drawn(each.get("name")),
+            {
+                _drawn(point.get("label")): _drawn(point.get("value"))
+                for point in _dicts(each.get("data"))
+            },
+        )
+        for each in _dicts(series)
+    ]
 
 
 def _cell_markdown(cell: object) -> str:
@@ -1225,8 +1488,23 @@ def _inline_element(element: dict, *, as_markdown: bool) -> str:
             values = (element.get(key) for key in ("text", "label", "fallback"))
             words = next((v for v in values if isinstance(v, str) and v), "")
     shown = _link_markdown({**element, "text": words}, as_markdown=as_markdown)
-    if shown or kind not in _NAMED_BY_ID:
-        return shown
+    return shown or _named_by_id(element)
+
+
+def _named_by_id(element: dict) -> str:
+    """
+    Name an inline element that comes with nothing but IDs.
+
+    Args:
+        element (dict): One inline element.
+
+    Returns:
+        str: What the element is and its IDs as a bracketed note, empty for
+            a kind that is not named so, and where it gives no ID.
+    """
+    kind = element.get("type")
+    if not isinstance(kind, str) or kind not in _NAMED_BY_ID:
+        return ""
     noun, keys = _NAMED_BY_ID[kind]
     named = [value for key in keys if isinstance(value := element.get(key), str)]
     return f"[{noun}: {' '.join(named)}]" if named else ""
@@ -1250,20 +1528,33 @@ def _date_text(element: dict) -> str:
     fallback = element.get("fallback")
     if isinstance(fallback, str) and fallback:
         return fallback
-    timestamp = element.get("timestamp")
+    shown = _utc_text(element.get("timestamp"))
+    form = element.get("format")
+    if not shown or not isinstance(form, str) or not form:
+        return shown
+    # One date and time stands for all the tokens: `{date} at {time}` is one
+    # moment written in two parts.
+    return re.sub(r"(?s)\{\w+\}(?:.*\{\w+\})?", lambda _: shown, form)
+
+
+def _utc_text(timestamp: object) -> str:
+    """
+    Write a moment as its date and time in UTC.
+
+    Args:
+        timestamp (object): The seconds since 1970 Slack gives for it.
+
+    Returns:
+        str: The date and time, empty for what is no whole number, and for a
+            moment outside the years 1 to 9999.
+    """
     if not isinstance(timestamp, int):
         return ""
     try:
         at = datetime(1970, 1, 1, tzinfo=UTC) + timedelta(seconds=timestamp)
     except OverflowError:
         return ""
-    shown = f"{at.replace(tzinfo=None)} UTC"
-    form = element.get("format")
-    if not isinstance(form, str) or not form:
-        return shown
-    # One date and time stands for all the tokens: `{date} at {time}` is one
-    # moment written in two parts.
-    return re.sub(r"(?s)\{\w+\}(?:.*\{\w+\})?", lambda _: shown, form)
+    return f"{at.replace(tzinfo=None)} UTC"
 
 
 def _emoji_markdown(element: dict) -> str:
@@ -1272,7 +1563,8 @@ def _emoji_markdown(element: dict) -> str:
 
     Slack gives a standard emoji's code points in `unicode`, joined by `-`
     — a skin tone is one of them (`1f44d-1f3fb`) — and gives none for an
-    emoji a workspace added, which is written back by its name.
+    emoji a workspace added, which is written back by its name. So is one
+    whose code points name no character.
 
     Args:
         element (dict): An emoji element.
@@ -1281,10 +1573,32 @@ def _emoji_markdown(element: dict) -> str:
         str: The emoji, empty when the element names nothing.
     """
     code = element.get("unicode")
-    if isinstance(code, str) and code:
-        return "".join(chr(int(point, 16)) for point in code.split("-"))
+    characters = _characters(code) if isinstance(code, str) else ""
     name = element.get("name")
-    return f":{name}:" if isinstance(name, str) and name else ""
+    named = f":{name}:" if isinstance(name, str) and name else ""
+    return characters or named
+
+
+def _characters(code: str) -> str:
+    """
+    Read code points as the characters they name.
+
+    Args:
+        code (str): Code points in base 16, joined by `-`.
+
+    Returns:
+        str: The characters, empty where one of the code points names none,
+            as half of a UTF-16 surrogate pair does.
+    """
+    points = [_whole_number(point, 16) for point in code.split("-")]
+    named = [
+        chr(point)
+        for point in points
+        if point is not None
+        and 0 <= point <= sys.maxunicode
+        and not 0xD800 <= point <= 0xDFFF
+    ]
+    return "".join(named) if len(named) == len(points) else ""
 
 
 def _reference(sigil: str, identifier: object) -> str:
@@ -1538,12 +1852,23 @@ def _linked(attachment: dict, text_key: str, url_key: str) -> str:
     url = attachment.get(url_key)
     if not text or not isinstance(url, str) or not url:
         return text
-    raw = attachment.get(text_key)
-    if isinstance(raw, str) and any(
-        span["url"] or span["date_url"] for span in _MRKDWN_SPAN.finditer(raw)
-    ):
-        return text
-    return f"[{text}]({url})"
+    return text if _holds_link(attachment.get(text_key)) else f"[{text}]({url})"
+
+
+def _holds_link(text: object) -> bool:
+    """
+    Say whether a mrkdwn string holds a link.
+
+    Args:
+        text (object): What should be a mrkdwn string.
+
+    Returns:
+        bool: Whether a link or a date that links somewhere is in it, outside
+            of code.
+    """
+    return isinstance(text, str) and any(
+        span["url"] or span["date_url"] for span in _MRKDWN_SPAN.finditer(text)
+    )
 
 
 def _unescape(content: str) -> str:
@@ -1581,35 +1906,28 @@ def _mrkdwn_styles(content: str) -> str:
     Returns:
         str: The converted string in Markdown format.
     """
-    # Split the input string into parts based on code blocks and inline code.
     # The split captures the code, so code sits at the odd indexes; a part at
     # an even index is text even when it opens on a backtick nothing closes.
     parts = re.split(rf"({_MRKDWN_CODE})", content)
+    return "".join(
+        _text_styles(part) if index % 2 == 0 else part
+        for index, part in enumerate(parts)
+    )
 
-    # Apply the bold, italic, and strikethrough formatting to text not within code
-    result = ""
-    for index, part in enumerate(parts):
-        if index % 2 == 0:
-            for o, n in [
-                # *bold* to **bold**
-                (
-                    r"(?<![^\W_]|\*|`)\*(?!\s)([^\*\n]+?)(?<!\s)\*(?![^\W_]|\*|`)",
-                    r"**\1**",
-                ),
-                # _italic_ to *italic*
-                (
-                    r"(?<![^\W_]|_|`)_(?!\s)([^_\n]+?)(?<!\s)_(?![^\W_]|_)",
-                    r"*\1*",
-                ),
-                # ~strike~ to ~~strike~~
-                (
-                    r"(?<![^\W_]|~|`)~(?!\s)([^~\n]+?)(?<!\s)~(?![^\W_]|~|`)",
-                    r"~~\1~~",
-                ),
-            ]:
-                part = re.sub(o, n, part)
-        result += part
-    return result
+
+def _text_styles(text: str) -> str:
+    """
+    Convert the mrkdwn formatting of a text that holds no code.
+
+    Args:
+        text (str): The text in Slack mrkdwn format.
+
+    Returns:
+        str: The text in Markdown format.
+    """
+    for slack, markdown in _MRKDWN_STYLES:
+        text = slack.sub(markdown, text)
+    return text
 
 
 def message_as_markdown(message: object) -> str:
