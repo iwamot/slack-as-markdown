@@ -307,6 +307,7 @@ def test_list_indent(element: dict, expected: int):
         # What a list says comes before what the one above it reached.
         (10, "ordered", ("ordered", 4), 9),
         (1, "ordered", ("ordered", 4), 0),
+        (0, "ordered", ("ordered", 4), -1),
     ],
 )
 def test_number_before(
@@ -336,7 +337,8 @@ def test_checkbox(item: dict, expected: str):
     [
         ({"start": 10, "offset": 9}, 10),
         ({"start": 1}, 1),
-        ({"start": 0}, None),
+        # Slack writes it for a list that begins at 0.
+        ({"start": 0}, 0),
         ({"start": -1}, None),
         # CommonMark takes nine digits at most.
         ({"start": 999_999_999}, 999_999_999),
