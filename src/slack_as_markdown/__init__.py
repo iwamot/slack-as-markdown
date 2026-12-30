@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from slack_as_markdown._convert import (
+from slack_as_markdown._convert_logic import (
     attachments_as_markdown,
     blocks_as_markdown,
     message_as_markdown,
