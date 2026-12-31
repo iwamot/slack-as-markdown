@@ -822,17 +822,22 @@ def _rich_text_markdown(elements: object) -> str:
         str: The elements' Markdown.
     """
     written = ""
+    above = ""
     numbering: dict[int, tuple[str, int]] = {}
     for element in _dicts(elements):
         kind = element.get("type")
         if kind == "rich_text_list":
+            begins = _list_break(element, numbering) if written else ""
             shown, numbering = _list_markdown(element, numbering)
-            written += _line_break(written) + _bordered(element, shown)
+            written += _line_break(written) + begins + _bordered(element, shown)
+            above = kind
             continue
         # Anything else ends the run, so the next list starts counting again.
         numbering = {}
         if kind == "rich_text_section":
-            written += _inline_markdown(element.get("elements"))
+            shown = _inline_markdown(element.get("elements"))
+            written += _paragraph_break(above, shown) + shown
+            above = kind if shown else above
             continue
         written += _line_break(written)
         match kind:
@@ -849,7 +854,9 @@ def _rich_text_markdown(elements: object) -> str:
                     written += "\n"
                 written += "---\n"
             case _:
-                written += _unknown_element_markdown(element)
+                shown = _unknown_element_markdown(element)
+                written += _paragraph_break(above, shown) + shown
+        above = kind if isinstance(kind, str) else ""
     return written
 
 
@@ -909,6 +916,45 @@ def _line_break(written: str) -> str:
         str: A newline, or nothing where a line starts already.
     """
     return "\n" if written and not written.endswith("\n") else ""
+
+
+def _paragraph_break(above: str, shown: str) -> str:
+    """
+    Say what keeps a paragraph out of the list or quote above it.
+
+    Markdown reads a line of text right under a list item or a quote as more
+    of it.
+
+    Args:
+        above (str): The type of the element above.
+        shown (str): The paragraph's Markdown.
+
+    Returns:
+        str: A newline, or nothing where the paragraph needs none.
+    """
+    follows = above in ("rich_text_list", "rich_text_quote")
+    return "\n" if follows and shown and not shown.startswith("\n") else ""
+
+
+def _list_break(element: dict, numbering: dict[int, tuple[str, int]]) -> str:
+    """
+    Say what makes a list begin under a line of text.
+
+    Markdown reads a number other than one right under a line of text as more
+    of the text, unless it goes on with a numbered list.
+
+    Args:
+        element (dict): A `rich_text_list` element.
+        numbering (dict[int, tuple[str, int]]): The style and last number
+            reached at each indent level by the lists above this one.
+
+    Returns:
+        str: A newline, or nothing where the list needs none.
+    """
+    if element.get("style") != "ordered" or _list_start(element) in (None, 1):
+        return ""
+    style, _ = numbering.get(_list_indent(element), ("", 0))
+    return "" if style == "ordered" else "\n"
 
 
 def _list_markdown(

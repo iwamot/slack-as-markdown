@@ -8,12 +8,14 @@ from slack_as_markdown._convert_logic import (
     _checkbox,
     _fenced,
     _line_break,
+    _list_break,
     _list_indent,
     _list_margin,
     _list_markdown,
     _list_marker,
     _list_start,
     _number_before,
+    _paragraph_break,
     _preformatted_markdown,
     _quote_markdown,
     _quoted,
@@ -42,15 +44,25 @@ CALLOUT = {"type": "callout", "elements": [run("c")]}
             "ab\n\n c ",
         ),
         # Anything else starts on a line of its own, and ends that line.
-        ([section(run("a")), QUOTE, section(run("b"))], "a\n> q\n> r\nb"),
+        ([section(run("a")), QUOTE, section(run("b"))], "a\n> q\n> r\n\nb"),
         ([section(run("a")), CODE, section(run("b"))], "a\n```csv\na,b\n```\nb"),
         ([section(run("a")), HEADER, section(run("b"))], "a\n## h\nb"),
-        ([section(run("a")), bullets(I), section(run("b"))], "a\n- i\nb"),
+        ([section(run("a")), bullets(I), section(run("b"))], "a\n- i\n\nb"),
         ([section(run("a")), CALLOUT, section(run("b"))], "a\nc\nb"),
         (
             [section(run("a\n")), QUOTE, CODE, HEADER, bullets(I), CALLOUT],
-            "a\n> q\n> r\n```csv\na,b\n```\n## h\n- i\nc\n",
+            "a\n> q\n> r\n```csv\na,b\n```\n## h\n- i\n\nc\n",
         ),
+        # Text right under a list or a quote would be more of it.
+        ([QUOTE, CALLOUT], "> q\n> r\n\nc\n"),
+        ([bullets(I), section(), section(run("b"))], "- i\n\nb"),
+        ([bullets(I), section(run("\nb"))], "- i\n\nb"),
+        # A number other than one right under text would be more of the text.
+        ([section(run("a\n")), numbers(I, start=5)], "a\n\n5. i\n"),
+        ([section(run("a")), numbers(I, start=0)], "a\n\n0. i\n"),
+        ([QUOTE, numbers(I, start=5)], "> q\n> r\n\n5. i\n"),
+        ([numbers(I), numbers(I, start=5, indent=1)], "1. i\n\n    5. i\n"),
+        ([numbers(I, start=5)], "5. i\n"),
         # A rule right under a line would make that line a heading.
         ([section(run("a")), DIVIDER], "a\n\n---\n"),
         ([section(run("a\n")), DIVIDER], "a\n\n---\n"),
@@ -114,7 +126,7 @@ CALLOUT = {"type": "callout", "elements": [run("c")]}
             ],
             (
                 "1. i\n> q\n> r\n1. i\n```csv\na,b\n```\n1. i\n## h\n1. i\n\n---\n"
-                "1. i\nc\n1. i\n1. i\n"
+                "1. i\n\nc\n1. i\n1. i\n"
             ),
         ),
         # What is no element at all is not there to end it.
@@ -168,6 +180,44 @@ def test_rich_header_markdown(element: dict, expected: str):
 )
 def test_unknown_element_markdown(element: dict, expected: str):
     assert _unknown_element_markdown(element) == expected
+
+
+@pytest.mark.parametrize(
+    ("above", "shown", "expected"),
+    [
+        ("rich_text_list", "b", "\n"),
+        ("rich_text_quote", "b", "\n"),
+        ("rich_text_list", "\nb", ""),
+        ("rich_text_list", "", ""),
+        ("rich_text_section", "b", ""),
+        ("rich_text_preformatted", "b", ""),
+        ("", "b", ""),
+    ],
+)
+def test_paragraph_break(above: str, shown: str, expected: str):
+    assert _paragraph_break(above, shown) == expected
+
+
+@pytest.mark.parametrize(
+    ("element", "numbering", "expected"),
+    [
+        (numbers(I, start=5), {}, "\n"),
+        (numbers(I, start=0), {}, "\n"),
+        (numbers(I, start=1), {}, ""),
+        (numbers(I), {}, ""),
+        (bullets(I, start=5), {}, ""),
+        # It goes on with the numbered list at its level, and with no other.
+        (numbers(I, start=5), {0: ("ordered", 1)}, ""),
+        (numbers(I, start=5), {0: ("bullet", 1)}, "\n"),
+        (numbers(I, start=5, indent=1), {0: ("ordered", 1)}, "\n"),
+        (numbers(I, start=5, indent=1), {0: ("bullet", 1), 1: ("ordered", 4)}, ""),
+        ({}, {}, ""),
+    ],
+)
+def test_list_break(
+    element: dict, numbering: dict[int, tuple[str, int]], expected: str
+):
+    assert _list_break(element, numbering) == expected
 
 
 @pytest.mark.parametrize(
